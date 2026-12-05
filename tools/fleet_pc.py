@@ -193,7 +193,7 @@ def push(tok):
     if base:                                           # 브랜치에 올라간 충돌 사본 등 PC 에 없는 파일은 지움
         try:
             have = {t["path"] for t in http(api + "trees/" + base + "?recursive=1", tok=tok, timeout=120).get("tree", []) if t.get("type") == "blob"}
-            ents += [{"path": pth, "mode": "100644", "type": "blob", "sha": None} for pth in sorted(have - set(cur)) if "(conflicted copy" in pth or "(충돌" in pth]
+            ents += [{"path": pth, "mode": "100644", "type": "blob", "sha": None} for pth in sorted(have - set(cur)) if "(conflicted copy" in pth or "(충돌" in pth or pth.startswith("reg/")]
         except Exception:
             pass
     if not ents:
