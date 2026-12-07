@@ -113,13 +113,14 @@ def seed_from_icn(st):
             if reg.startswith("HL") and ty:
                 x = st["regs"].setdefault(reg, {"ty": ty, "al": cs[:3]})
                 x["ty"], x["al"] = ty, cs[:3]
+                st.get("drop", {}).pop(reg, None)              # 인천공항 배정 자료가 있으면 다시 대상
                 n += 1
     for cs, tys in (load(OBS, {}) or {}).items():                      # ADS-B 기종 관측에 남은 기번
         if not cs.startswith(AL):
             continue
         for ty, r in (tys or {}).items():
             reg = (r.get("reg") or "").upper() if isinstance(r, dict) else ""
-            if reg.startswith("HL") and reg not in st["regs"]:
+            if reg.startswith("HL") and reg not in st["regs"] and reg not in st.get("drop", {}):
                 st["regs"][reg] = {"ty": ty, "al": cs[:3]}
     return icn
 
@@ -137,7 +138,7 @@ def discover(st):
     found = 0
     for ac in res.get("ac") or []:
         cs, reg = normalize_callsign(ac.get("flight")), (ac.get("r") or "").upper()
-        if reg.startswith("HL") and cs.startswith(AL):
+        if reg.startswith("HL") and cs.startswith(AL) and reg not in st.get("drop", {}):
             new = reg not in st["regs"]
             x = st["regs"].setdefault(reg, {"ty": t, "al": cs[:3]})
             x["hex"] = ac.get("hex") or x.get("hex", "")
@@ -230,6 +231,29 @@ def track(st, acs):
     return out, len(seen)
 
 
+def prune(st, outdir):
+    """다른 항공사 기체가 잘못 들어온 경우 정리: 최근 기록의 80% 이상이 다른 콜사인이면
+    그 항공사가 대상이면 소속만 고치고, 대상이 아니면(예: 에어로케이 EOK) 목록과 파일에서 뺌"""
+    from collections import Counter
+    for reg, info in list(st["regs"].items()):
+        p = os.path.join(outdir, "reg", reg + ".json")
+        f = load(p, {})
+        cs = [x["c"] for x in f.get("legs", []) if x.get("c")] + [x["c"] for x in f.get("icn", []) if x.get("c")]
+        if len(cs) < 6:
+            continue
+        top, n = Counter(c[:3] for c in cs).most_common(1)[0]
+        if top == info.get("al") or n < 0.8 * len(cs):
+            continue
+        if top in AL:
+            log("소속 고침 %s %s → %s" % (reg, info.get("al"), top)); info["al"] = top
+        else:
+            log("다른 항공사 기체 제외 %s (%s, 기록 %d건 중 %d건)" % (reg, top, len(cs), n))
+            st["regs"].pop(reg); st["cur"].pop(reg, None)
+            st.setdefault("drop", {})[reg] = top
+            if os.path.exists(p):
+                os.remove(p)
+
+
 # ---------- 저장 ----------
 def save(outdir, st, new, icn):
     os.makedirs(os.path.join(outdir, "reg"), exist_ok=True)
@@ -292,6 +316,7 @@ def main():
         new, n = {}, 0
     else:
         new, n = track(st, acs)
+    prune(st, outdir)
     ch = save(outdir, st, new, icn)
     st["last"] = K(NOW)
     json.dump(st, open(STATE, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

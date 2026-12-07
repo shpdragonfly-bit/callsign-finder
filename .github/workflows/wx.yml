@@ -42,8 +42,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+      # GitHub Pages 쪽 일시 오류("Deployment failed, try again later")가 잦아 2번 더 시도.
+      # 날씨는 몇 시간마다 다시 배포되므로 3번 모두 실패해도 실패 메일 대신 경고만 남김
       - id: deploy
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 90
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy2.outcome == 'failure'
+        run: sleep 180
+      - id: deploy3
+        if: steps.deploy2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy3.outcome == 'failure'
+        run: echo "::warning::GitHub Pages 배포가 3번 모두 실패 (GitHub 쪽 일시 오류). 다음 실행 때 다시 배포됨"
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
