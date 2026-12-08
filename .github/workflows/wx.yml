@@ -31,12 +31,19 @@ jobs:
         run: python updater/fx.py || true
       - name: 공항 도시 7일 날씨 (Open-Meteo, 6시간마다 새로 받음)
         run: python updater/fcst.py || true
-      - name: AeroDataBox 받은 자료 복원 (읽기만)
-        uses: actions/cache/restore@v4
+      - name: AeroDataBox 받은 자료 복원 (저장소에 넣지 않고 Actions 캐시에만 · 이용 조건 보관 7일)
+        uses: actions/cache@v4
         with:
           path: data/adb_icn.json
-          key: adb-none
+          key: adb-${{ github.run_id }}
           restore-keys: adb-
+      # PC가 1시간마다 이 작업을 직접 실행 요청 → 실제 이착륙 시각(가까운 12시간)을 6시간마다 빠짐없이 받음.
+      # 언제 받을지는 adb.py 가 정함(마지막으로 받은 뒤 5.5시간 · 7일치 6.5일 · 남은 units 40 아래면 쉼) — 그 사이 실행은 호출 없음
+      - name: AeroDataBox 받기 (때가 됐을 때만 · 키 있을 때만)
+        env:
+          ADB_KEY: ${{ secrets.ADB_KEY }}
+          ADB_HOST: ${{ secrets.ADB_HOST }}
+        run: python updater/adb.py || true
       - name: 출발지 출발시각 배포 파일 (web/dep.json)
         run: python updater/adb.py --export || true
       - uses: actions/upload-pages-artifact@v3

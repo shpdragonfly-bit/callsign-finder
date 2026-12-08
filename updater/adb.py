@@ -230,8 +230,18 @@ def merge_adsb():
     H = dj.setdefault("h", {})
     for cs in list(H):                                           # 이전에 넣은 X 줄은 다시 만듦
         H[cs] = [r for r in H[cs] if r[0] != "X"]
-    fill = add = 0
+    fill = add = bad = icn = 0
+    for cs in H:                                                 # 예정(SDT~SAT)의 60%도 안 되는 비행 = 잘못 받은 착륙 시각 → 버리고 ADS-B로 다시 채움
+        for r in H[cs]:
+            if r[0] in ("A", "D") and r[6] is not None and r[7] is not None and r[10] and r[7] - r[6] < r[10] * 0.6:
+                r[7] = None; bad += 1
     now_k = NOW.strftime("%Y%m%d%H%M")
+
+    def pattern(rows, dep, arr):
+        """같은 편 다른 날의 예정: (방향, 출발예정 UTC 시분, 예정 비행분) — 가장 흔한 것"""
+        from collections import Counter
+        c = Counter((r[0], r[1][8:], r[10]) for r in rows if r[0] in ("A", "D") and r[2] == dep and r[3] == arr and r[10])
+        return c.most_common(1)[0][0] if c else None
     for cs, legs in rc.items():
         rows = H.get(cs, [])
         for reg, dep, arr, o, n, q in legs:
@@ -253,6 +263,20 @@ def merge_adsb():
                 continue
             if "o" in q and "n" in q:
                 continue                                         # 이륙·착륙 모두 못 본 구간은 넣지 않음
+            pt = pattern(rows, dep, arr) if "ICN" in (dep, arr) else None
+            if pt:                                               # 인천 구간인데 AeroDataBox 자료가 없는 날: 같은 편 다른 날의 예정 시각으로 보통 줄처럼
+                base = dt.datetime.strptime(o, "%Y%m%d%H%M")
+                std = None
+                for dd in (0, -1, 1):
+                    k = (base + dt.timedelta(days=dd)).strftime("%Y%m%d") + pt[1]
+                    if -90 <= mins(o, k) <= 6 * 60:
+                        std = k; break
+                if std:
+                    row = [pt[0], std, dep, arr, off(dep, std), off(arr, n), None if "o" in q else mins(o, std), None if "n" in q else mins(n, std),
+                           None, None, pt[2], dt.datetime.strptime(n, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z"),
+                           ("" if "o" in q else "t") + ("" if "n" in q else "l"), tyof.get(reg, "")]
+                    H.setdefault(cs, []).append(row); rows = H[cs]; icn += 1
+                    continue
             row = ["X", o, dep, arr, off(dep, o), off(arr, n), None if "o" in q else 0, None if "n" in q else mins(n, o), None, None, None,
                    dt.datetime.strptime(n, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z"), "s" + ("" if "o" in q else "t") + ("" if "n" in q else "l"), tyof.get(reg, "")]
             H.setdefault(cs, []).append(row); add += 1
@@ -260,7 +284,7 @@ def merge_adsb():
         H[cs].sort(key=lambda r: r[1], reverse=True)
     dj["adsb"] = "adsb.lol"
     json.dump(dj, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("dep.json: ADS-B 로 채운 편 %d · 인천 밖 구간 %d" % (fill, add))
+    print("dep.json: ADS-B 로 채운 편 %d · 인천 구간 추가 %d · 인천 밖 구간 %d · 잘못된 착륙 시각 버림 %d" % (fill, icn, add, bad))
 
 
 def _export():

@@ -5,7 +5,7 @@
   py -3 tools\\fleet_pc.py --check  설정만 확인
 
 필요한 것
-  - config\\local.env 에  GH_FLEET_TOKEN=…  (GitHub 세분화 토큰: 이 저장소만 · Contents 읽기/쓰기). 화면·기록에 출력하지 않음
+  - config\\local.env 에  GH_FLEET_TOKEN=…  (GitHub 세분화 토큰: 이 저장소만 · Contents 읽기/쓰기 · Actions 읽기/쓰기). 화면·기록에 출력하지 않음
 작업 폴더 (저장소에 올리지 않음)
   private\\fleet\\       fleet 브랜치와 같은 내용 (state.json · reg\\ · index.json · recent.json · byflt.json · log.txt)
   private\\fleet_src\\   main 의 최신 공공데이터 · 앱 데이터 (3시간마다 새로 받음)
@@ -210,6 +210,62 @@ def push(tok):
     return len(changed)
 
 
+WAKE = os.path.join(ROOT, "private", "fleet_wake.json")
+TASK = "FLT Assist 기번 수집"
+EVERY_MIN = 10                  # 수집 간격 (분) — ADS-B 이착륙 추정 오차가 이 간격 안쪽
+WAKE_MIN = 55                   # 이 간격마다 GitHub '날씨 갱신'(update-weather)을 직접 실행 요청 → 지난 1주 운항 · AeroDataBox(6시간마다) 반영
+
+
+def _st():
+    try:
+        return json.load(open(WAKE, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save(st):
+    try:
+        json.dump(st, open(WAKE, "w", encoding="utf-8"))
+    except Exception:
+        pass
+
+
+def reschedule(st):
+    """예약 작업을 10분 간격으로 한 번만 바꿈 (설정 파일을 다시 실행하지 않아도 되게)"""
+    if st.get("every") == EVERY_MIN or os.name != "nt":
+        return
+    exe = sys.executable
+    if exe.lower().endswith("python.exe") and os.path.exists(exe[:-10] + "pythonw.exe"):
+        exe = exe[:-10] + "pythonw.exe"
+    cmd = ["schtasks", "/Create", "/F", "/SC", "MINUTE", "/MO", str(EVERY_MIN), "/TN", TASK, "/TR", '"%s" "%s"' % (exe, os.path.abspath(__file__))]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if r.returncode == 0:
+            st["every"] = EVERY_MIN; log("자동 수집 간격을 %d분으로 바꿈" % EVERY_MIN)
+        else:
+            log("자동 수집 간격 바꾸기 실패 — 기번수집_PC설정.bat 을 다시 실행하세요")
+            st["every"] = EVERY_MIN                                     # 매번 다시 시도하지 않음
+    except Exception as e:
+        log("자동 수집 간격 바꾸기 실패 (%s)" % type(e).__name__)
+
+
+def wake(tok, st):
+    now = time.time()
+    if now - st.get("t", 0) < WAKE_MIN * 60:
+        return
+    st["t"] = now
+    try:
+        http("https://api.github.com/repos/%s/actions/workflows/wx.yml/dispatches" % REPO, data={"ref": "main"}, method="POST", tok=tok)
+        st.pop("err", None)
+    except urllib.error.HTTPError as e:
+        if st.get("err") != e.code or now - st.get("errt", 0) > 86400:   # 같은 실패는 하루 한 번만 기록
+            log("날씨 갱신 실행 요청 실패 HTTP %s%s" % (e.code, " (토큰에 Actions 읽기/쓰기 권한 추가 필요)" if e.code in (403, 404) else ""))
+            st["errt"] = now
+        st["err"] = e.code
+    except Exception as e:
+        log("날씨 갱신 실행 요청 실패 %s" % type(e).__name__)
+
+
 def main():
     tok = token()
     if not tok:
@@ -230,6 +286,12 @@ def main():
     env = dict(os.environ, FLEET_ICN=os.path.join(SRC, "public_cache.json"), FLEET_DATA=os.path.join(SRC, "data.json"), FLEET_OBS=os.path.join(SRC, "observations.json"), PYTHONIOENCODING="utf-8")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "updater", "fleet.py"), OUT], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     last = [l for l in (r.stdout or "").splitlines() if l.strip()][-1:] or [(r.stderr or "").strip()[-200:]]
+    st = _st()
+    reschedule(st)
+    try:
+        wake(tok, st)
+    finally:
+        _save(st)
     try:
         n = push(tok)
         log("수집 %s · 올린 파일 %d개" % (last[0], n))

@@ -250,11 +250,11 @@ body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] 
 .si-tko, .si-tkr { display: inline-block; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: #fff; background: var(--ok, #2F9E44); } .si-tkr { background: var(--warn, #E8590C); }
 .ph { margin-top: 8px; border-top: 1px dashed var(--line, #333); padding-top: 6px; }
 .ph summary { cursor: pointer; font-weight: 700; font-size: 13.5px; } .ph summary small { font-weight: 400; color: var(--muted); margin-left: 4px; }
-.ph-r { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr 0.9fr; gap: 4px; font-size: 12.5px; padding: 4px 0 1px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line, #2a2a2a); }
+.ph-r { display: grid; grid-template-columns: 1.35fr 1.5fr 1.5fr 0.75fr; gap: 4px; font-size: 12.5px; padding: 4px 0 1px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line, #2a2a2a); }
 .ph-r small { color: var(--muted); font-size: 11px; } .ph-h { color: var(--muted); font-size: 11px; border-top: 0; }
 .ph-same { background: color-mix(in srgb, var(--accent, #3B82F6) 14%, transparent); border-radius: 6px; } .ph-sw { display: block; color: var(--accent, #3B82F6) !important; font-weight: 700; }
 .ph-g { font-size: 9px; font-weight: 700; color: var(--muted); margin-left: 1px; vertical-align: super; }
-.ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child { white-space: nowrap; }
+.ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child, .ph-r > span:nth-child(2), .ph-r > span:nth-child(3) { white-space: nowrap; }
 .ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); }
 .ph-x { font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .ph-s { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
@@ -3501,7 +3501,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v84", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v85", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3932,15 +3932,17 @@ window.csfStat = (() => {
     const avg = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
     const ft = [], dl = [], to = [], ti = [];
     let body = "";
-    for (const r of rows) {
+    for (let r of rows) {
       const sd = utcOf(r[1]), at = (m) => m == null ? null : new Date(sd.getTime() + m * 60e3);
       // 이륙(활주로) 시각이 없고 실제 게이트 출발(ATD)만 있으면 그것을 이륙 칸에 G 표시로 (중국 등 이륙 자료가 없는 공항)
       const gOnly = r[6] == null && r[8] != null && r[0] !== "X";
+      // 예정(SDT~SAT)의 60%도 안 되는 비행시간은 잘못 받은 착륙 시각으로 보고 버림 (예: KE711 0:46)
+      if (r[6] != null && r[7] != null && r[10] != null && r[7] - r[6] < r[10] * 0.6) { r = r.slice(); r[7] = null; }
       const tk = at(r[6] != null ? r[6] : gOnly ? r[8] : null), ld = at(r[7]);
       const f = r[6] != null && r[7] != null && r[7] > r[6] ? r[7] - r[6] : null;
       const xo = r[8] != null && r[6] != null && r[6] >= r[8] && r[6] - r[8] < 120 ? r[6] - r[8] : null;
       const xi = r[9] != null && r[7] != null && r[9] >= r[7] && r[9] - r[7] < 90 ? r[9] - r[7] : null;
-      // r[12]: ADS-B(15분 간격) 추정으로 채운 칸 t=이륙 l=착륙, s=STD 없음(인천 밖 구간 X). 추정값은 ~ 표시, 평균에서는 뺌
+      // r[12]: ADS-B(10분 간격) 추정으로 채운 칸 t=이륙 l=착륙, s=STD 없음(인천 밖 구간 X). 추정값은 ~ 표시, 평균에서는 뺌
       const fl = r[12] || "", et = fl.includes("t"), el = fl.includes("l"), x = r[0] === "X";
       if (f != null && !et && !el) ft.push(f); if (r[6] != null && !et && !x) dl.push(r[6]); else if (gOnly) dl.push(r[8]); if (xo != null) to.push(xo); if (xi != null) ti.push(xi);
       // 날짜: 출발 기준 = 출발 공항 현지(출발 예정), 도착 기준 = 도착 공항 현지(착륙, 없으면 도착 예정)
@@ -3948,15 +3950,18 @@ window.csfStat = (() => {
       const air = r[6] != null && r[7] == null && (r[10] != null ? Date.now() < at(r[10]).getTime() + 2 * 3600e3 : Date.now() - tk < 16 * 3600e3);   // 도착 예정 2시간 뒤까지만 '비행 중' (그 뒤는 착륙 자료 대기 —)
       const same = wdN && (mode === "arr" ? wdl(ld || at(r[10]) || sd, r[5]) : wdl(sd, r[4])) === wdN;
       const sq = (b, v) => b ? `<i class="ph-e">~</i>${v}` : v;
-      body += `<div class="ph-r${same ? " ph-same" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}${x ? `<small class="ph-rt">${esc(r[2])}→${esc(r[3])}</small>` : ""}</span><span>${x ? "—" : fz(sd)}</span><span>${tk ? (gOnly ? `${fz(tk)}<small class="ph-g">G</small>` : sq(et, fz(tk))) : "—"}</span><span>${ld ? sq(el, fz(ld)) : air ? `<small>비행 중</small>` : "—"}</span><span>${f != null ? sq(et || el, hm(f)) : "—"}</span></div>`;
+      const sa = r[10] != null ? at(r[10]) : null, hz = (d) => fz(d).replace("Z", "");
+      const adt = tk ? (gOnly ? `${fz(tk)}<small class="ph-g">G</small>` : sq(et, fz(tk))) : "—";
+      const aat = ld ? sq(el, fz(ld)) : air ? `<small>비행 중</small>` : "—";
+      body += `<div class="ph-r${same ? " ph-same" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}${x ? `<small class="ph-rt">${esc(r[2])}→${esc(r[3])}</small>` : ""}</span><span>${x ? "" : hz(sd) + "/"}${adt}</span><span>${sa ? hz(sa) + "/" : ""}${aat}</span><span>${f != null ? sq(et || el, hm(f)) : "—"}</span></div>`;
     }
 
     let sum = [];
-    if (dl.length) sum.push(`STD/ATD 평균 <b>${avg(dl)}분</b>`);
+    if (dl.length) sum.push(`SDT/ADT 평균 <b>${avg(dl)}분</b>`);
     if (rows.some((r) => r[6] == null && r[8] != null && r[0] !== "X")) sum.push(`<small class="muted">G 이륙 시각이 없어 게이트 출발(ATD)</small>`);
-    if (rows.some((r) => (r[12] || "").match(/[tl]/))) sum.push(`<small class="muted">~ ADS-B 추정(±15분) · 평균에서 제외</small>`);
+    if (rows.some((r) => (r[12] || "").match(/[tl]/))) sum.push(`<small class="muted">~ ADS-B 추정(±10분) · 평균에서 제외</small>`);
     return `<details class="ph"${phOpen ? " open" : ""}><summary>지난 1주 운항 <small>${rows.length}편${ft.length ? ` · 평균 비행 ${hm(avg(ft))}` : ""}</small></summary>
-      <div class="ph-r ph-h"><span>${mode === "arr" ? "도착일" : "출발일"}<small>(현지)</small></span><span>STD</span><span>이륙</span><span>착륙</span><span>비행</span></div>${body}
+      <div class="ph-r ph-h"><span>${mode === "arr" ? "도착일" : "출발일"}<small>(현지)</small></span><span>SDT/ADT</span><span>SAT/AAT</span><span>비행</span></div>${body}
       ${sum.length ? `<div class="ph-s">${sum.join("<br>")}</div>` : ""}
 </details>`;
   }
@@ -4041,7 +4046,12 @@ window.csfStat = (() => {
     if (!up.length && (sc.inst || []).length) h += `<div class="si-m muted">앞으로 6일 안에 인천공항 운항 예정이 없습니다.</div>`;
     // 지난 1주 운항 · AeroDataBox 출처는 맨 아래(환율 바로 위)
     const past = pastWeek(cs, mode, up.length ? (() => { const b = basisOf(sc, up[0], mode, cs); return wdl(b[0], b[1]); })() : 0);
-    const seasonRows = (list) => { for (const x of list) {
+    const seasonRows = (list0) => {
+      const mg = new Map();
+      for (const x of list0) { const k = [x.kind, x.io, x.a, x.b, x.dep, x.arr, x.std, x.sta, x.time, x.wd].join("|"), o = mg.get(k);
+        if (!o) mg.set(k, { ...x }); else { if (x.from < o.from) o.from = x.from; if (x.to > o.to) o.to = x.to; } }
+      const list = [...mg.values()];
+      for (const x of list) {
       const per = `${+x.from.slice(4, 6)}/${+x.from.slice(6)}–${+x.to.slice(4, 6)}/${+x.to.slice(6)}`;
       if (x.kind === "dom") {
         h += `<div class="si"><div class="si-t"><b>${esc(x.dep)} ${kstToZ(x.std)} → ${esc(x.arr)} ${kstToZ(x.sta)}</b></div>
@@ -4926,7 +4936,7 @@ window.csfStat = (() => {
       h += `<div class="reg-r"><div class="l1"><span class="d">${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay() || 7]})</span><button type="button" class="fl" data-regcs="${esc(r.c)}">${esc(fn(r.c))}</button><span class="rt">${esc(dep || "?")}→${esc(arr || "?")}</span>${x ? `<span class="src">ICN</span>` : ""}${l ? `<span class="src a">ADS-B</span>` : ""}</div>
         <div class="l2">${parts.filter(Boolean).join(" · ")}</div></div>`;
     }
-    h += `<div class="reg-ft">최근 7일 ${R.length}구간${tot ? ` · ADS-B 비행 합 ≈${Math.floor(tot / 60)}:${p2(tot % 60)}` : ""} · 시각 UTC(Z)<br>STD/ATD · STA/ATA: 인천공항 공공데이터(게이트 기준) · 이륙/착륙: ADS-B(adsb.lol) 15분 간격 추정(≈), ~는 처음/마지막으로 본 시각${at ? ` · ${new Date(at).getHours()}:${p2(new Date(at).getMinutes())} 받음${err ? " (새로 받기 실패)" : ""}` : ""}</div></div>`;
+    h += `<div class="reg-ft">최근 7일 ${R.length}구간${tot ? ` · ADS-B 비행 합 ≈${Math.floor(tot / 60)}:${p2(tot % 60)}` : ""} · 시각 UTC(Z)<br>STD/ATD · STA/ATA: 인천공항 공공데이터(게이트 기준) · 이륙/착륙: ADS-B(adsb.lol) 10분 간격 추정(≈), ~는 처음/마지막으로 본 시각${at ? ` · ${new Date(at).getHours()}:${p2(new Date(at).getMinutes())} 받음${err ? " (새로 받기 실패)" : ""}` : ""}</div></div>`;
     return h;
   }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-regcs]"); if (b && DB && DB.flights[b.dataset.regcs]) { $("q").value = b.dataset.regcs; search(); window.scrollTo(0, 0); } });
