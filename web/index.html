@@ -133,7 +133,7 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 .tyl-it .go { color: var(--muted); font-size: 18px; } .tyl-it .vd + .go { margin-left: 0; } .tyl-it .rt + .go { margin-left: auto; }
 .tyl-b { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
 .tyl-b span { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 7px; }
-.tyl-b .new { background: #FFF0E0; color: #C2410C; } .tyl-b .open { background: #E3F6EA; color: #138A4C; } .tyl-b .end { background: var(--panel-2); color: var(--muted); }
+.tyl-b .new { background: #FFF0E0; color: #C2410C; } .tyl-b .open { background: #E3F6EA; color: #138A4C; } .tyl-b .end { background: var(--panel-2); color: var(--muted); } .tyl-b .tmp { background: #EEF0FF; color: #4338CA; }
 .tyl-w { display: flex; gap: 3px; margin-top: 6px; align-items: center; }
 .tyl-w i { font-style: normal; font-size: 11.5px; width: 21px; height: 21px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--muted); opacity: .6; }
 .tyl-w i.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; opacity: 1; } .tyl-w b { font-size: 12.5px; margin-left: 6px; }
@@ -3501,7 +3501,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v85", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v86", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3565,6 +3565,26 @@ window.csfStat = (() => {
   };
 
   function valid(d) { return d && d.flights && d.airports && d.generated; }
+
+  // ---------- 대한항공 월별 운항 계획 (PC 가 정리해 fleet 브랜치에 올림 · 기기에 저장해 오프라인에서도 사용) ----------
+  // PLAN.f[cs].m["YYYY-MM"] = [운항 요일 "1357", 인천 출발 KST "HHMM", [기종…]]  — 인천 출발편(홀수)만
+  const PKEY = "csf-plan";
+  let PLAN = null;
+  try { PLAN = JSON.parse(store.get(PKEY) || "null"); } catch (e) {}
+  async function loadPlan() {
+    if (!navigator.onLine) return;
+    try {
+      const r = await fetch("https://raw.githubusercontent.com/shpdragonfly-bit/callsign-finder/fleet/plan.json", { cache: "no-cache" });
+      if (!r.ok) return;
+      const t = await r.text(), d = JSON.parse(t);
+      if (!d || !d.f) return;
+      const ch = !PLAN || PLAN.at !== d.at || (PLAN.months || []).join() !== (d.months || []).join();
+      PLAN = d; store.set(PKEY, t);
+      if (ch && typeof search === "function") search();
+    } catch (e) {}
+  }
+  const ymKst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 7);
+  const planOf = (cs, ym) => { const e = PLAN && PLAN.f && PLAN.f[cs]; return e && e.m ? e.m[ym] || null : null; };
 
   function loadData() {
     const bundled = valid(window.CALLSIGN_DATA) ? window.CALLSIGN_DATA : null;
@@ -3985,7 +4005,9 @@ window.csfStat = (() => {
       const days = new Set(inst.map((i) => String(i[0]).slice(0, 8)));
       if (days.size < 7) {
         const td = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, ""), sw = new Set();
-        (sc.season || []).forEach((x) => { if (x.wd && (!x.from || x.from <= td) && (!x.to || x.to >= td)) [...x.wd].forEach((c) => sw.add(+c)); });
+        const pm = inst[0][2] === "D" ? (planOf(cs, ymKst(Date.now())) || planOf(cs, ymKst(Date.now() + 7 * 864e5))) : null;
+        if (pm) [...pm[0]].forEach((c) => sw.add(+c));                                   // 월별 운항 계획(인천 출발 요일)
+        else (sc.season || []).forEach((x) => { if (x.wd && (!x.from || x.from <= td) && (!x.to || x.to >= td)) [...x.wd].forEach((c) => sw.add(+c)); });
         if (!sw.size && sc.wd) [...sc.wd].forEach((c) => sw.add(+c));
         if (sw.size) {
           const b = basisOf(sc, inst[0], mode, cs), sh = (wdl(b[0], b[1]) - wdl(utcOf(inst[0][0]), 540) + 7) % 7;
@@ -4788,24 +4810,26 @@ window.csfStat = (() => {
     // 편 하나의 기종 정보: 앞으로 7일 인천 스케줄 (요일별) + 최근 14일 관측
     function info(cs) {
       const f = DB.flights[cs] || {}, inst = ((f.sch && f.sch.inst) || []).filter((i) => i[4] && i[0]);
-      const byW = {}, hitW = new Set(); let first = null;
+      const byW = {}, hitW = new Set(), hits = []; let first = null;
       for (const i of inst) {
         const k = kstDay(i[0]); if (!k) continue;
         const y = ymdK(k); if (y < today || y >= d7) continue;
         const w = k.getUTCDay() || 7;
         (byW[i[4]] = byW[i[4]] || new Set()).add(w);
-        if (T.set.has(i[4])) { hitW.add(w); if (!first || i[0] < first[0]) first = i; }
+        if (T.set.has(i[4])) { hitW.add(w); if (!first || i[0] < first[0]) first = i; if (i[2] === "D") hits.push([y, w, i[4]]); }
       }
       const ob = (f.ty || []).filter((t) => T.set.has(t.t) && (t.d14 != null ? t.d14 > 0 : (t.last || "").replace(/-/g, "") >= d14));
       const od = ob.reduce((a, t) => a + (t.d14 != null ? t.d14 : t.n || 0), 0);
       const ow = new Set(); ob.forEach((t) => String(t.w || "").split("").forEach((x) => x && ow.add(+x)));
-      return { f, byW, hitW, first, ob, od, ow, sch: hitW.size > 0, obs: ob.length > 0 };
+      const pl = AL === "KAL" && PLAN && PLAN.f && PLAN.f[cs] ? Object.values(PLAN.f[cs].m || {}).some((x) => x[2].some((t) => T.set.has(t))) : false;
+      return { f, byW, hitW, hits, first, ob, od, ow, pl, sch: hitW.size > 0, obs: ob.length > 0 };
     }
     const seen = new Set(), rows = [];
-    const list = Object.keys(DB.flights).filter((cs) => cs.slice(0, 3) === AL).sort((a, b) => flNum(a) - flNum(b) || collator.compare(a, b));
+    const planOn = AL === "KAL" && PLAN && PLAN.f && (PLAN.months || []).length > 0;
+    const list = [...new Set([...Object.keys(DB.flights), ...(planOn ? Object.keys(PLAN.f) : [])])].filter((cs) => cs.slice(0, 3) === AL).sort((a, b) => flNum(a) - flNum(b) || collator.compare(a, b));
     for (const cs of list) {
       if (seen.has(cs)) continue;
-      const a = info(cs); if (!a.sch && !a.obs) continue;
+      const a = info(cs); if (!a.sch && !a.obs && !a.pl) continue;
       // 왕복 짝: 번호가 이웃하고 노선이 반대인 편
       const n = flNum(cs), pcs = AL + (n % 2 ? n + 1 : n - 1), pf = DB.flights[pcs];
       const R = (f) => ((f && f.r && f.r.length >= 2 ? f.r : f && schedRoute(f.sch)) || []).map((c) => ap(c).iata || c);
@@ -4815,7 +4839,7 @@ window.csfStat = (() => {
       if (rev && (isICN(pf) && !isICN(a.f) || (!isICN(pf) && !isICN(a.f) && flNum(pcs) < n))) { out = pcs; ret = cs; }
       seen.add(cs); if (ret) seen.add(ret);
       const A = out === cs ? a : info(out), B = ret ? (ret === cs ? a : info(ret)) : null;
-      const sch = A.sch || (B && B.sch), obs = A.obs || (B && B.obs);
+      const sch = A.sch || (B && B.sch), obs = A.obs || (B && B.obs), pl = A.pl || (B && B.pl);
       const days = A.hitW.size ? A.hitW : B && B.hitW.size ? new Set() : new Set([...A.ow, ...(B ? B.ow : [])]);
       const other = []; for (const [t, ws] of Object.entries(A.byW)) if (!T.set.has(t)) { const only = [...ws].filter((w) => !days.has(w)).sort(); if (only.length) other.push(`${only.map((w) => WD[w]).join("·")} ${t}`); }
       // 시각: 인천 출발 (가는 편) · 인천 도착 (오는 편)
@@ -4832,8 +4856,37 @@ window.csfStat = (() => {
       const badges = [];
       const nto = nxt.map((x) => x.to).filter(Boolean).sort().pop() || "";
       let valid = seas.length && nto ? `~${md(nto)}` : to ? `~${md(to)}` : "";   // 다음 시즌에도 있으면 그 시즌 끝까지
-      if (!seas.length && nxt.length && nfrom >= today) { badges.push(["open", `신규 취항 ${md(nfrom)}~`]); valid = `${md(nfrom)}~${md(nxt.map((x) => x.to).sort().pop())}`; }
-      if (nextS && seas.length && !nxt.length && to && to < nextS) badges.push(["end", `${md(to)} 종료 · 다음 시즌 운항표에 없음`]);
+      let qcs = planOn ? [out, ret].find((x) => x && PLAN.f[x]) || (flNum(out) % 2 ? out : ret) : null;   // 계획은 인천 출발(홀수) 편명
+      if (qcs && !PLAN.f[qcs]) qcs = null;   // 계획(여객 정기편)에 없는 편(화물·임시·국내선 등)은 시즌 운항표 기준 그대로
+      if (planOn && qcs) {
+        const M = PLAN.months, P = M.map((m) => planOf(qcs, m)), mo = (m) => `${+m.slice(5)}월`;
+        const wdT = (w) => w === "1234567" ? "매일" : [...w].map((c) => WD[+c]).join("");
+        for (let k = 1; k < M.length; k++) {
+          const a0 = P[k - 1], a1 = P[k];
+          if (a0 && !a1) { badges.push(["end", `${mo(M[k - 1])}까지 (계획)`]); break; }
+          if (!a0 && a1) badges.push(["open", `${mo(M[k])}~ 신규 (계획)`]);
+          if (a0 && a1) {
+            // 찾는 기종이 들어오거나 빠질 때만 (혼용 순서·다른 기종만 바뀐 것은 표시 안 함)
+            const h0 = a0[2].filter((t) => T.set.has(t)).sort().join("·"), h1 = a1[2].filter((t) => T.set.has(t)).sort().join("·");
+            if (h0 !== h1) badges.push(["new", !h0 ? `${mo(M[k])}~ ${h1} 투입 (계획)` : !h1 ? `${mo(M[k])}~ ${h0} 빠짐 → ${a1[2].join("·")} (계획)` : `${mo(M[k])}~ ${h1} (계획, 이전 ${h0})`]);
+            if (a0[0] !== a1[0]) badges.push(["new", `${mo(M[k])}~ ${wdT(a1[0])} (계획, 이전 ${wdT(a0[0])})`]);
+          }
+        }
+        // 앞으로 7일 인천 스케줄 ↔ 그 달 계획: 계획에 없는 편명·기종·요일
+        const tmp = { f: [], t: [], w: [] };
+        for (const [y, w, t] of (qcs === out ? A.hits : B ? B.hits : [])) {
+          const ym = `${y.slice(0, 4)}-${y.slice(4, 6)}`; if (!M.includes(ym)) continue;
+          const p = planOf(qcs, ym);
+          if (!p) tmp.f.push(md(y)); else if (!p[2].includes(t)) tmp.t.push(`${md(y)} ${t}`); else if (!p[0].includes(String(w))) tmp.w.push(md(y));
+        }
+        if (tmp.f.length) badges.push(["tmp", `임시편 ${tmp.f.join(",")} (계획에 없음)`]);
+        if (tmp.t.length) badges.push(["tmp", `임시 교체 ${tmp.t.join(", ")}`]);
+        if (tmp.w.length) badges.push(["tmp", `추가 운항 ${tmp.w.join(",")}`]);
+        if (!valid && P.some(Boolean)) { const ms = M.filter((m, k) => P[k]); valid = `${mo(ms[0])}~${mo(ms[ms.length - 1])} (계획)`; }
+      } else {
+        if (!seas.length && nxt.length && nfrom >= today) { badges.push(["open", `신규 취항 ${md(nfrom)}~`]); valid = `${md(nfrom)}~${md(nxt.map((x) => x.to).sort().pop())}`; }
+        if (nextS && seas.length && !nxt.length && to && to < nextS) badges.push(["end", `${md(to)} 종료 · 다음 시즌 운항표에 없음`]);
+      }
       // 기종 변경: 이 편에 이 기종이 처음 보인 날이 최근 14일 안 (기록이 그보다 3주 이상 먼저 시작했을 때만)
       const tf = (A.f.sch && A.f.sch.tf) || {};
       const fd = Object.entries(tf).filter(([t]) => T.set.has(t)).map(([, d]) => d).sort()[0];
@@ -4842,10 +4895,14 @@ window.csfStat = (() => {
         const prev = Object.entries(tf).filter(([t, d]) => !T.set.has(t) && d < fd).sort((x, y) => (x[1] < y[1] ? -1 : 1)).map(([t]) => t)[0];
         badges.push(["new", `기종 변경 ${md(fd)}~${prev ? " · 이전 " + prev : ""}`]);
       }
-      const src = []; if (sch) src.push("스케줄"); if (obs) src.push(`관측 ${A.od + (B ? B.od : 0)}일`);
-      const faint = !sch && (A.od + (B ? B.od : 0)) <= 2;
+      const src = []; if (sch) src.push("스케줄"); if (obs) src.push(`관측 ${A.od + (B ? B.od : 0)}일`); if (pl) src.push("월 계획");
+      const faint = !sch && !pl && (A.od + (B ? B.od : 0)) <= 2;
       const pad = (x) => String(flNum(x)).padStart(3, "0");
-      const rr = A.f.r && A.f.r.length >= 2 ? A.f.r : schedRoute(A.f.sch) || [], r0 = rr.length ? ap(rr[0]).iata || rr[0] : "", r1 = rr.length ? ap(rr[rr.length - 1]).iata || rr[rr.length - 1] : "";
+      let rr = A.f.r && A.f.r.length >= 2 ? A.f.r : schedRoute(A.f.sch) || [];
+      const pe = planOn && PLAN.f[out];
+      if (!rr.length && pe) rr = ["ICN", pe.d];
+      if (pe && !days.size && !dep) { const pm = Object.values(pe.m)[0]; [...pm[0]].forEach((c) => days.add(+c)); dep = pm[1].slice(0, 2) + ":" + pm[1].slice(2); }
+      const r0 = rr.length ? ap(rr[0]).iata || rr[0] : "", r1 = rr.length ? ap(rr[rr.length - 1]).iata || rr[rr.length - 1] : "";
       rows.push({ out, label: `${iata}${pad(out)}${ret ? "/" + pad(ret) : ""}`, route: `${r0} ${ret ? "⇄" : "→"} ${r1}`, days, other, dep, arr, dom, valid, badges, src, faint,
         k: flNum(out) });
     }
@@ -4859,7 +4916,7 @@ window.csfStat = (() => {
     const shown = rows.filter((r) => tyFilter === "new" ? r.badges.some((b) => b[0] !== "end") : tyFilter === "end" ? r.badges.some((b) => b[0] === "end") : true);
     const d = (y) => `${+y.slice(4, 6)}/${+y.slice(6)}`;
     let h = `<div class="card tyl"><div class="tyl-hd"><div class="t">${esc(T.q)} 노선 ${rows.length}${name ? `<small>${esc(name)}</small>` : ""}</div>
-      <div class="p">기준: 인천 스케줄 ${d(today)}~${d(ymdK(new Date(Date.UTC(+d7.slice(0, 4), +d7.slice(4, 6) - 1, +d7.slice(6)) - 864e5)))} · 시즌 운항표 · 관측 ${d(d14)} 이후<br>편명 순 · 요일·시각은 인천 출발편 기준 · 누르면 인천 출발편 정보</div>
+      <div class="p">기준: 인천 스케줄 ${d(today)}~${d(ymdK(new Date(Date.UTC(+d7.slice(0, 4), +d7.slice(4, 6) - 1, +d7.slice(6)) - 864e5)))} · ${AL === "KAL" && PLAN && (PLAN.months || []).length ? `월 운항 계획 ${PLAN.months.map((m) => +m.slice(5) + "월").join("·")}` : "시즌 운항표"} · 관측 ${d(d14)} 이후<br>편명 순 · 요일·시각은 인천 출발편 기준 · 누르면 인천 출발편 정보</div>
       <div class="tyl-f"><button type="button" data-tyf="all" aria-pressed="${tyFilter === "all"}">전체 ${rows.length}</button><button type="button" class="n" data-tyf="new" aria-pressed="${tyFilter === "new"}">신규·변경 ${nNew}</button><button type="button" class="e" data-tyf="end" aria-pressed="${tyFilter === "end"}">곧 종료 ${nEnd}</button></div></div>`;
     if (!rows.length) h += `<div class="tyl-none">${esc((DB.airlines[AL] || {}).name || "")}의 ${esc(T.q)} 운항 자료가 없습니다 (앞으로 7일 인천 스케줄 · 최근 14일 관측 기준).</div>`;
     else if (!shown.length) h += `<div class="tyl-none">해당하는 노선이 없습니다.</div>`;
@@ -5117,7 +5174,7 @@ window.csfStat = (() => {
     if (q && !/^\d+[A-Z]?$/i.test(q) && !airportCode(q)) { $("q").value = ""; store.set(QKEY, ""); }
     setAirline(b.dataset.al);
   });
-  loadData(); renderNet();
+  loadData(); renderNet(); loadPlan();
   // ---------- 조회 기록: 뒤로 · 앞으로 가기 (항공사 탭별로 따로) ----------
   // 결과가 1초 이상 떠 있던 조회만 기록 (입력 중간 단계 제외), 항공사별 최근 30건 기기에 저장.
   // 다른 항공사 탭으로 가면 그 항공사의 기록으로 바뀌고, 돌아오면 보던 위치부터 이어짐.

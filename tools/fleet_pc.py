@@ -286,6 +286,11 @@ def main():
     env = dict(os.environ, FLEET_ICN=os.path.join(SRC, "public_cache.json"), FLEET_DATA=os.path.join(SRC, "data.json"), FLEET_OBS=os.path.join(SRC, "observations.json"), PYTHONIOENCODING="utf-8")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "updater", "fleet.py"), OUT], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     last = [l for l in (r.stdout or "").splitlines() if l.strip()][-1:] or [(r.stderr or "").strip()[-200:]]
+    try:                                                   # 대한항공 월별 운항 계획 CSV → plan.json (원본은 PC 에만)
+        import plan_pc
+        plan_pc.build(plan_pc.plan_dir(ROOT), os.path.join(OUT, "plan.json"), log)
+    except Exception as e:
+        log("운항 계획 처리 실패 %s" % type(e).__name__)
     st = _st()
     reschedule(st)
     try:
