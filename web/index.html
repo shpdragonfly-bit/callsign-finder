@@ -250,10 +250,11 @@ body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] 
 .si-tko, .si-tkr { display: inline-block; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: #fff; background: var(--ok, #2F9E44); } .si-tkr { background: var(--warn, #E8590C); }
 .ph { margin-top: 8px; border-top: 1px dashed var(--line, #333); padding-top: 6px; }
 .ph summary { cursor: pointer; font-weight: 700; font-size: 13.5px; } .ph summary small { font-weight: 400; color: var(--muted); margin-left: 4px; }
-.ph-r { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 0.8fr; gap: 4px; font-size: 12.5px; padding: 4px 0 1px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line, #2a2a2a); }
+.ph-r { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr 0.9fr; gap: 4px; font-size: 12.5px; padding: 4px 0 1px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line, #2a2a2a); }
 .ph-r small { color: var(--muted); font-size: 11px; } .ph-h { color: var(--muted); font-size: 11px; border-top: 0; }
 .ph-same { background: color-mix(in srgb, var(--accent, #3B82F6) 14%, transparent); border-radius: 6px; } .ph-sw { display: block; color: var(--accent, #3B82F6) !important; font-weight: 700; }
 .ph-g { font-size: 9px; font-weight: 700; color: var(--muted); margin-left: 1px; vertical-align: super; }
+.ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child { white-space: nowrap; }
 .ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); }
 .ph-x { font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .ph-s { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
@@ -3500,7 +3501,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v83", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v84", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3947,7 +3948,7 @@ window.csfStat = (() => {
       const air = r[6] != null && r[7] == null && (r[10] != null ? Date.now() < at(r[10]).getTime() + 2 * 3600e3 : Date.now() - tk < 16 * 3600e3);   // 도착 예정 2시간 뒤까지만 '비행 중' (그 뒤는 착륙 자료 대기 —)
       const same = wdN && (mode === "arr" ? wdl(ld || at(r[10]) || sd, r[5]) : wdl(sd, r[4])) === wdN;
       const sq = (b, v) => b ? `<i class="ph-e">~</i>${v}` : v;
-      body += `<div class="ph-r${same ? " ph-same" : ""}"><span>${dd}${x ? `<small class="ph-rt">${esc(r[2])}→${esc(r[3])}</small>` : ""}</span><span>${x ? "—" : fz(sd)}</span><span>${tk ? (gOnly ? `${fz(tk)}<small class="ph-g">G</small>` : sq(et, fz(tk))) : "—"}</span><span>${ld ? sq(el, fz(ld)) : air ? `<small>비행 중</small>` : "—"}</span><span>${f != null ? sq(et || el, hm(f)) : "—"}</span></div>`;
+      body += `<div class="ph-r${same ? " ph-same" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}${x ? `<small class="ph-rt">${esc(r[2])}→${esc(r[3])}</small>` : ""}</span><span>${x ? "—" : fz(sd)}</span><span>${tk ? (gOnly ? `${fz(tk)}<small class="ph-g">G</small>` : sq(et, fz(tk))) : "—"}</span><span>${ld ? sq(el, fz(ld)) : air ? `<small>비행 중</small>` : "—"}</span><span>${f != null ? sq(et || el, hm(f)) : "—"}</span></div>`;
     }
 
     let sum = [];
@@ -3974,6 +3975,18 @@ window.csfStat = (() => {
     if (inst.length) {
       const set = new Set(); let miss = 0;
       for (const i of inst) { const b = basisOf(sc, i, mode, cs); set.add(wdl(b[0], b[1])); if (!b[3]) miss++; }
+      // 인천공항 일별 스케줄은 앞으로 4~5일치뿐이라 그 밖의 요일은 시즌 운항표(인천 날짜 기준 요일)로 채움.
+      // 기준 공항 날짜와 인천 날짜의 차이(하루 앞뒤)는 첫 편으로 맞춤
+      const days = new Set(inst.map((i) => String(i[0]).slice(0, 8)));
+      if (days.size < 7) {
+        const td = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, ""), sw = new Set();
+        (sc.season || []).forEach((x) => { if (x.wd && (!x.from || x.from <= td) && (!x.to || x.to >= td)) [...x.wd].forEach((c) => sw.add(+c)); });
+        if (!sw.size && sc.wd) [...sc.wd].forEach((c) => sw.add(+c));
+        if (sw.size) {
+          const b = basisOf(sc, inst[0], mode, cs), sh = (wdl(b[0], b[1]) - wdl(utcOf(inst[0][0]), 540) + 7) % 7;
+          sw.forEach((d) => set.add(((d - 1 + sh) % 7) + 1));
+        }
+      }
       wd = [...set].sort().join("");
       wdNote = (mode === "dep" ? "출발 공항 현지 날짜 기준" : "도착 공항 현지 날짜 기준") + (miss ? ` · ${miss}편은 ${mode === "dep" ? "인천 도착" : "인천 출발"} 기준` : "");
     } else if ((sc.kf || []).length) {

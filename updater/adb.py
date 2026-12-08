@@ -201,6 +201,11 @@ def merge_adsb():
             rc = json.loads(r.read().decode("utf-8")).get("f") or {}
     except Exception as e:
         print("ADS-B 구간 못 받음: %s" % type(e).__name__); return
+    try:                                                         # 기번 → 기종 (14번째 칸에 넣어 앱 날짜 옆 표시)
+        with urllib.request.urlopen(FLEET.replace("recent.json", "index.json") + "?t=%d" % int(time.time()), timeout=30) as r:
+            tyof = {k: (v.get("ty") or "") for k, v in (json.loads(r.read().decode("utf-8")).get("regs") or {}).items()}
+    except Exception:
+        tyof = {}
     d = json.load(open(DATA, encoding="utf-8"))
     tzs = {}
     for k, v in (d.get("airports") or {}).items():
@@ -234,8 +239,10 @@ def merge_adsb():
                 continue
             hit = next((r for r in rows if r[0] in ("A", "D") and -90 <= mins(o, r[1]) <= 6 * 60), None)
             if hit:
-                while len(hit) < 13:
+                while len(hit) < 14:
                     hit.append(None if len(hit) < 12 else "")
+                if tyof.get(reg):
+                    hit[13] = tyof[reg]
                 fl = hit[12] or ""
                 if hit[6] is None and "o" not in q:
                     hit[6] = mins(o, hit[1]); fl += "t"
@@ -247,7 +254,7 @@ def merge_adsb():
             if "o" in q and "n" in q:
                 continue                                         # 이륙·착륙 모두 못 본 구간은 넣지 않음
             row = ["X", o, dep, arr, off(dep, o), off(arr, n), None if "o" in q else 0, None if "n" in q else mins(n, o), None, None, None,
-                   dt.datetime.strptime(n, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z"), "s" + ("" if "o" in q else "t") + ("" if "n" in q else "l")]
+                   dt.datetime.strptime(n, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z"), "s" + ("" if "o" in q else "t") + ("" if "n" in q else "l"), tyof.get(reg, "")]
             H.setdefault(cs, []).append(row); add += 1
     for cs in H:
         H[cs].sort(key=lambda r: r[1], reverse=True)
