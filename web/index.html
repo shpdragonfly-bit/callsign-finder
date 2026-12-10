@@ -133,7 +133,7 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 .tyl-it .go { color: var(--muted); font-size: 18px; } .tyl-it .vd + .go { margin-left: 0; } .tyl-it .rt + .go { margin-left: auto; }
 .tyl-b { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
 .tyl-b span { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 7px; }
-.tyl-b .new { background: #FFF0E0; color: #C2410C; } .tyl-b .open { background: #E3F6EA; color: #138A4C; } .tyl-b .end { background: var(--panel-2); color: var(--muted); } .tyl-b .tmp { background: #EEF0FF; color: #4338CA; }
+.tyl-b .new { background: #FFF0E0; color: #C2410C; } .tyl-b .open { background: #E3F6EA; color: #138A4C; } .tyl-b .end { background: var(--panel-2); color: var(--muted); } .tyl-o b { font-weight: 700; margin-right: 3px; } .tyl-ds { margin-left: 6px; font-size: 11.5px; color: var(--muted); } .tyl-b .tmp { background: #EEF0FF; color: #4338CA; }
 .tyl-w { display: flex; gap: 3px; margin-top: 6px; align-items: center; }
 .tyl-w i { font-style: normal; font-size: 11.5px; width: 21px; height: 21px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--muted); opacity: .6; }
 .tyl-w i.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; opacity: 1; } .tyl-w b { font-size: 12.5px; margin-left: 6px; }
@@ -3501,7 +3501,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v86", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v87", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -4901,9 +4901,16 @@ window.csfStat = (() => {
       let rr = A.f.r && A.f.r.length >= 2 ? A.f.r : schedRoute(A.f.sch) || [];
       const pe = planOn && PLAN.f[out];
       if (!rr.length && pe) rr = ["ICN", pe.d];
-      if (pe && !days.size && !dep) { const pm = Object.values(pe.m)[0]; [...pm[0]].forEach((c) => days.add(+c)); dep = pm[1].slice(0, 2) + ":" + pm[1].slice(2); }
+      // 앞으로 7일 스케줄·관측에 이 기종이 없고 월 계획에만 있으면: 그 기종이 들어간 첫 달 계획의 요일·시각
+      const pms = pe ? Object.entries(pe.m).filter(([, x]) => x[2].some((t) => T.set.has(t))).sort() : [];
+      let dsrc = days.size ? (A.hitW.size ? "이번 주" : "최근 관측") : "";   // 요일 칸의 근거
+      if (pms.length && !days.size) { const pm = pms[0][1]; [...pm[0]].forEach((c) => days.add(+c)); if (!dep) dep = pm[1].slice(0, 2) + ":" + pm[1].slice(2); dsrc = `${+pms[0][0].slice(5)}월 계획`; }
+      if (pl && pms.length) src[src.indexOf("월 계획")] = `월 계획 ${pms.map(([m]) => +m.slice(5)).join("·")}월`;
+      // 지금(앞으로 7일)은 이 기종이 아닌데 계획상 다음 달부터 이 기종 → 언제부터인지 표시
+      if (pms.length && !sch && pms[0][0] > ymKst(Date.now()) && !badges.some((b) => b[1].includes("투입") || b[1].includes("신규")))
+        badges.push(["new", `${+pms[0][0].slice(5)}월~ ${pms[0][1][2].filter((t) => T.set.has(t)).join("·")} (계획)`]);
       const r0 = rr.length ? ap(rr[0]).iata || rr[0] : "", r1 = rr.length ? ap(rr[rr.length - 1]).iata || rr[rr.length - 1] : "";
-      rows.push({ out, label: `${iata}${pad(out)}${ret ? "/" + pad(ret) : ""}`, route: `${r0} ${ret ? "⇄" : "→"} ${r1}`, days, other, dep, arr, dom, valid, badges, src, faint,
+      rows.push({ out, label: `${iata}${pad(out)}${ret ? "/" + pad(ret) : ""}`, route: `${r0} ${ret ? "⇄" : "→"} ${r1}`, days, dsrc, other, dep, arr, dom, valid, badges, src, faint,
         k: flNum(out) });
     }
     rows.sort((x, y) => x.k - y.k);
@@ -4921,12 +4928,12 @@ window.csfStat = (() => {
     if (!rows.length) h += `<div class="tyl-none">${esc((DB.airlines[AL] || {}).name || "")}의 ${esc(T.q)} 운항 자료가 없습니다 (앞으로 7일 인천 스케줄 · 최근 14일 관측 기준).</div>`;
     else if (!shown.length) h += `<div class="tyl-none">해당하는 노선이 없습니다.</div>`;
     for (const r of shown) {
-      const chips = r.days.size ? `<div class="tyl-w">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<i class="${r.days.has(w) ? "on" : ""}">${WD[w]}</i>`).join("")}${r.days.size === 7 ? "<b>매일</b>" : ""}</div>` : `<div class="tyl-w tyl-w0">요일 정보 쌓는 중</div>`;
+      const chips = r.days.size ? `<div class="tyl-w">${[1, 2, 3, 4, 5, 6, 7].map((w) => `<i class="${r.days.has(w) ? "on" : ""}">${WD[w]}</i>`).join("")}${r.days.size === 7 ? "<b>매일</b>" : ""}${r.dsrc ? `<small class="tyl-ds">${r.dsrc}</small>` : ""}</div>` : `<div class="tyl-w tyl-w0">요일 정보 쌓는 중</div>`;
       const tm = r.dep || r.arr ? `<div class="tyl-tm">${r.dep ? `<span>ICN 출발 <b>${r.dep}</b></span>` : ""}${r.arr ? `<span>ICN 도착 <b>${r.arr}</b></span>` : ""}<small>KST</small></div>`
         : r.dom ? `<div class="tyl-tm"><span>${esc(r.dom.dep)} <b>${esc(String(r.dom.std).replace(/(\d\d)(\d\d)/, "$1:$2"))}</b></span><span>→ ${esc(r.dom.arr)} <b>${esc(String(r.dom.sta).replace(/(\d\d)(\d\d)/, "$1:$2"))}</b></span><small>KST</small></div>` : "";
       h += `<button type="button" class="tyl-it${r.faint ? " faint" : ""}" data-tycs="${esc(r.out)}"><div class="l1"><span class="fl">${esc(r.label)}</span><span class="rt">${esc(r.route)}</span>${r.valid ? `<span class="vd">${esc(r.valid)}</span>` : ""}<span class="go">›</span></div>
         ${r.badges.length ? `<div class="tyl-b">${r.badges.map(([k, t]) => `<span class="${k}">${esc(t)}</span>`).join("")}</div>` : ""}${chips}
-        ${r.other.length ? `<div class="tyl-o">${esc(r.other.join(" · "))}</div>` : ""}${tm}<div class="tyl-s">${r.src.map((x) => `<span>${esc(x)}</span>`).join("")}</div></button>`;
+        ${r.other.length ? `<div class="tyl-o"><b>이번 주 실제</b> ${esc(r.other.join(" · "))}</div>` : ""}${tm}<div class="tyl-s">${r.src.map((x) => `<span>${esc(x)}</span>`).join("")}</div></button>`;
     }
     if (rows.some((r) => r.faint)) h += `<div class="tyl-none">흐린 줄: 관측 1~2일뿐 (임시 투입 가능)</div>`;
     return h + `</div>`;
