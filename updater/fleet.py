@@ -168,6 +168,9 @@ def poll(regs):
     return out
 
 
+LAST = {}                                                        # 기번 → [마지막으로 내린 공항, 시각] (state.json "lastarr")
+
+
 def close(reg, cur, landed, out):
     """진행 중 구간을 끝내 out[reg] 에 추가. landed: 낮은 고도에서 사라짐/지상 확인"""
     cs = cur["cs"]
@@ -179,7 +182,12 @@ def close(reg, cur, landed, out):
         return min(pr)[1:] if pr else (None, None)
     dep = near_ap(p0[:2]) if p0[2] < LOW_FT else None
     if not dep:
-        dep = seg(p0)[0]; q += "d"                                   # 처음 본 곳이 높은 고도 → 노선에서 추정
+        q += "d"                                                       # 처음 본 곳이 높은 고도 → 출발 공항 추정
+        la = LAST.get(reg)                                             # 같은 기체가 18시간 안에 내린 공항이 있으면 거기서 출발 (예: KE9575 HAN→VIE 가 ICN→VIE 로 잡히던 것)
+        if la and la[0] and la[0] != "?" and dt.datetime.strptime(cur["t0"], "%Y%m%d%H%M") - dt.datetime.strptime(la[1], "%Y%m%d%H%M") <= dt.timedelta(hours=18):
+            dep = next((k for k, v in APS.items() if iata(k) == la[0]), None) or seg(p0)[0]
+        else:
+            dep = seg(p0)[0]
     arr = near_ap(p1[:2]) if landed and p1[2] < LOW_FT else None
     if not arr:
         arr = seg(p1)[1]; q += "a"
@@ -191,6 +199,7 @@ def close(reg, cur, landed, out):
     if q:
         leg["q"] = q
     out.setdefault(reg, []).append(leg)
+    LAST[reg] = [leg["a"], cur["t1"]]
 
 
 def track(st, acs):
@@ -231,11 +240,16 @@ def track(st, acs):
     return out, len(seen)
 
 
+MERGED = {"AAR": "KAL"}                                        # 2026-12-16 아시아나항공 → 대한항공 통합
+
+
 def prune(st, outdir):
     """다른 항공사 기체가 잘못 들어온 경우 정리: 최근 기록의 80% 이상이 다른 콜사인이면
     그 항공사가 대상이면 소속만 고치고, 대상이 아니면(예: 에어로케이 EOK) 목록과 파일에서 뺌"""
     from collections import Counter
     for reg, info in list(st["regs"].items()):
+        if info.get("al") in MERGED and MERGED[info["al"]] in AL:
+            log("소속 고침 %s %s → %s (통합)" % (reg, info["al"], MERGED[info["al"]])); info["al"] = MERGED[info["al"]]
         p = os.path.join(outdir, "reg", reg + ".json")
         f = load(p, {})
         cs = [x["c"] for x in f.get("legs", []) if x.get("c")] + [x["c"] for x in f.get("icn", []) if x.get("c")]
@@ -243,6 +257,9 @@ def prune(st, outdir):
             continue
         top, n = Counter(c[:3] for c in cs).most_common(1)[0]
         if top == info.get("al") or n < 0.8 * len(cs):
+            continue
+        top = MERGED.get(top, top)                               # 통합된 항공사(아시아나 → 대한항공) 기체는 빼지 않고 소속만 바꿈
+        if top == info.get("al"):
             continue
         if top in AL:
             log("소속 고침 %s %s → %s" % (reg, info.get("al"), top)); info["al"] = top
@@ -286,6 +303,13 @@ def save(outdir, st, new, icn):
         for x in f.get("legs", []):
             if x.get("n", "") >= cut8 and x.get("c"):
                 rc.setdefault(x["c"], []).append([reg, x["d"], x["a"], x["o"], x["n"], x.get("q", "")])
+    # 최근 8일 인천공항 자료 (콜사인별): [출발D/도착A, 예정(UTC), 실제(게이트, UTC), 상대 공항, 기번] — 화물편처럼 AeroDataBox 에 없는 편의 SDT/STA
+    sc = {}
+    for reg in st["regs"]:
+        f = load(os.path.join(outdir, "reg", reg + ".json"), {})
+        for x in f.get("icn", []):
+            if x.get("t", "") >= cut8 and x.get("c"):
+                sc.setdefault(x["c"], []).append([x.get("io", ""), x["t"], x.get("e", ""), x.get("ap", ""), reg])
     # 편명·날짜 → 등록부호 (앱 로그북 등록 창이 자동으로 채움): 최근 15일, [시각(UTC), 기번, 출발, 도착]
     bf, cut15 = {}, K(NOW - dt.timedelta(days=15))
     for reg in st["regs"]:
@@ -297,7 +321,7 @@ def save(outdir, st, new, icn):
             if x.get("o", "") >= cut15 and x.get("c"):
                 bf.setdefault(x["c"], []).append([x["o"], reg, x.get("d", ""), x.get("a", "")])
     json.dump({"updated": K(NOW), "f": bf}, open(os.path.join(outdir, "byflt.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    json.dump({"updated": K(NOW), "days": RECENT_D, "f": rc}, open(os.path.join(outdir, "recent.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"updated": K(NOW), "days": RECENT_D, "f": rc, "s": sc}, open(os.path.join(outdir, "recent.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"updated": K(NOW), "keep_days": KEEP_DAYS, "types": TYPES, "airlines": AL,
                "src": ["인천공항 공공데이터", "airplanes.live / adsb.lol (ADS-B)"], "regs": idx},
               open(os.path.join(outdir, "index.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
@@ -309,6 +333,8 @@ def main():
     STATE = os.path.join(outdir, "state.json")
     st = load(STATE, {"regs": {}, "cur": {}})
     st.setdefault("regs", {}); st.setdefault("cur", {})
+    LAST.clear(); LAST.update({k: v for k, v in (st.get("lastarr") or {}).items() if v[1] >= K(NOW - dt.timedelta(days=2))})
+    st["lastarr"] = LAST
     icn = seed_from_icn(st)
     discover(st)
     acs = poll(st["regs"])

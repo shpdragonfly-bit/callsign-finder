@@ -198,7 +198,8 @@ def merge_adsb():
     dj = json.load(open(OUT, encoding="utf-8"))
     try:
         with urllib.request.urlopen(FLEET + "?t=%d" % int(time.time()), timeout=30) as r:
-            rc = json.loads(r.read().decode("utf-8")).get("f") or {}
+            rcdoc = json.loads(r.read().decode("utf-8"))
+            rc = rcdoc.get("f") or {}
     except Exception as e:
         print("ADS-B 구간 못 받음: %s" % type(e).__name__); return
     try:                                                         # 기번 → 기종 (14번째 칸에 넣어 앱 날짜 옆 표시)
@@ -242,43 +243,95 @@ def merge_adsb():
         from collections import Counter
         c = Counter((r[0], r[1][8:], r[10]) for r in rows if r[0] in ("A", "D") and r[2] == dep and r[3] == arr and r[10])
         return c.most_common(1)[0][0] if c else None
-    for cs, legs in rc.items():
-        rows = H.get(cs, [])
-        for reg, dep, arr, o, n, q in legs:
+    def K(t):
+        return dt.datetime.strptime(t, "%Y%m%d%H%M")
+
+    def trips(legs):
+        """같은 기체·같은 편명 구간을 '한 번의 운항'으로 묶음: 인천에서 새로 출발하거나, 기체가 바뀌거나, 18시간 넘게 쉬면 새 운항.
+        이륙을 못 보고 출발 공항을 '인천'으로 추정한 구간은 앞 구간이 내린 공항에서 출발한 것으로 고침"""
+        out, prev = [], None
+        for lg in sorted(legs, key=lambda x: x[3]):
+            reg, dep, arr, o, n, q = lg
             if o > now_k:
                 continue
-            hit = next((r for r in rows if r[0] in ("A", "D") and -90 <= mins(o, r[1]) <= 6 * 60), None)
+            gap = (K(o) - K(prev[4])).total_seconds() / 3600 if prev else 99
+            if prev and prev[0] == reg and gap <= 18 and prev[2] not in ("ICN", "?") and "d" in q and dep in ("ICN", "?"):
+                dep = prev[2]
+            lg = [reg, dep, arr, o, n, q]
+            if not out or prev[0] != reg or gap > 18 or dep == "ICN" or prev[2] == "ICN":
+                out.append([])
+            out[-1].append(lg); prev = lg
+        return out
+
+    def chain(trip, base):
+        return [[d_, a_, None if "o" in q_ else mins(o_, base), None if "n" in q_ else mins(n_, base)] for _, d_, a_, o_, n_, q_ in trip]
+    stamp = lambda t: dt.datetime.strptime(t, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z")
+    SC = rcdoc.get("s") or {}
+    for cs, legs in rc.items():
+        rows = H.get(cs, [])
+        sch = SC.get(cs, [])
+        for trip in trips(legs):
+            if all("o" in x[5] and "n" in x[5] for x in trip):
+                continue                                         # 이륙·착륙을 하나도 못 본 운항은 넣지 않음
+            reg = trip[0][0]
+            ty = tyof.get(reg, "")
+            # (1) AeroDataBox 줄이 있으면 그 줄을 채움 (같은 출발 공항 구간의 이륙이 예정 -90분~+6시간)
+            hit, hl = None, None
+            for lg in trip:
+                hit = next((r for r in rows if r[0] in ("A", "D") and r[2] == lg[1] and -90 <= mins(lg[3], r[1]) <= 6 * 60), None)
+                if hit:
+                    hl = lg; break
             if hit:
                 while len(hit) < 14:
                     hit.append(None if len(hit) < 12 else "")
-                if tyof.get(reg):
-                    hit[13] = tyof[reg]
-                fl = hit[12] or ""
+                if ty:
+                    hit[13] = ty
+                fl, q = hit[12] or "", hl[5]
                 if hit[6] is None and "o" not in q:
-                    hit[6] = mins(o, hit[1]); fl += "t"
+                    hit[6] = mins(hl[3], hit[1]); fl += "t"
                 if hit[7] is None and "n" not in q:
-                    hit[7] = mins(n, hit[1]); fl += "l"
+                    hit[7] = mins(hl[4], hit[1]); fl += "l"
                 if fl != (hit[12] or ""):
                     hit[12] = fl; fill += 1
+                if len(trip) > 1:
+                    hit[13:] = [hit[13], chain(trip, hit[1])]
                 continue
-            if "o" in q and "n" in q:
-                continue                                         # 이륙·착륙 모두 못 본 구간은 넣지 않음
-            pt = pattern(rows, dep, arr) if "ICN" in (dep, arr) else None
-            if pt:                                               # 인천 구간인데 AeroDataBox 자료가 없는 날: 같은 편 다른 날의 예정 시각으로 보통 줄처럼
-                base = dt.datetime.strptime(o, "%Y%m%d%H%M")
+            f0, fz = trip[0], trip[-1]
+            # (2) 인천 출발: 인천공항 자료의 예정 출발(SDT)·게이트 출발로 보통 줄 (화물편 등 AeroDataBox 에 없는 편)
+            sd = next((x for x in sch if x[0] == "D" and x[4] == reg and -90 <= mins(f0[3], x[1]) <= 6 * 60), None) if f0[1] == "ICN" else None
+            if sd:
+                std = sd[1]
+                done = fz[2] == (sd[3] or fz[2]) and "n" not in fz[5]          # 최종 목적지에 내렸을 때만 착륙 시각
+                row = ["D", std, "ICN", sd[3] or fz[2], 540, off(sd[3] or fz[2], fz[4]), None if "o" in f0[5] else mins(f0[3], std),
+                       mins(fz[4], std) if done else None, mins(sd[2], std) if sd[2] else None, None, None, stamp(fz[4]),
+                       ("" if "o" in f0[5] else "t") + ("l" if done else ""), ty]
+                if len(trip) > 1 or fz[2] != row[3]:
+                    row.append(chain(trip, std))
+                H.setdefault(cs, []).append(row); rows = H[cs]; icn += 1
+                continue
+            # (3) 같은 편 다른 날 예정 시각으로 (인천 구간 하나짜리)
+            pt = pattern(rows, f0[1], fz[2]) if len(trip) == 1 and "ICN" in (f0[1], fz[2]) else None
+            if pt:
                 std = None
                 for dd in (0, -1, 1):
-                    k = (base + dt.timedelta(days=dd)).strftime("%Y%m%d") + pt[1]
-                    if -90 <= mins(o, k) <= 6 * 60:
+                    k = (K(f0[3]) + dt.timedelta(days=dd)).strftime("%Y%m%d") + pt[1]
+                    if -90 <= mins(f0[3], k) <= 6 * 60:
                         std = k; break
                 if std:
-                    row = [pt[0], std, dep, arr, off(dep, std), off(arr, n), None if "o" in q else mins(o, std), None if "n" in q else mins(n, std),
-                           None, None, pt[2], dt.datetime.strptime(n, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z"),
-                           ("" if "o" in q else "t") + ("" if "n" in q else "l"), tyof.get(reg, "")]
+                    q = f0[5]
+                    row = [pt[0], std, f0[1], f0[2], off(f0[1], std), off(f0[2], f0[4]), None if "o" in q else mins(f0[3], std), None if "n" in q else mins(f0[4], std),
+                           None, None, pt[2], stamp(f0[4]), ("" if "o" in q else "t") + ("" if "n" in q else "l"), ty]
                     H.setdefault(cs, []).append(row); rows = H[cs]; icn += 1
                     continue
-            row = ["X", o, dep, arr, off(dep, o), off(arr, n), None if "o" in q else 0, None if "n" in q else mins(n, o), None, None, None,
-                   dt.datetime.strptime(n, "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z"), "s" + ("" if "o" in q else "t") + ("" if "n" in q else "l"), tyof.get(reg, "")]
+            # (4) 그 밖: X 줄 하나 = 한 번의 운항 (여러 구간이면 구간 목록). 인천 도착이면 인천공항 예정 도착(STA)·게이트 도착을 15번째 칸에
+            o = f0[3]
+            sa = next((x for x in sch if x[0] == "A" and x[4] == reg and -240 <= mins(fz[4], x[1]) <= 240), None) if fz[2] == "ICN" else None
+            row = ["X", o, f0[1], fz[2], off(f0[1], o), off(fz[2], fz[4]), None if "o" in f0[5] else 0, None if "n" in fz[5] else mins(fz[4], o),
+                   None, None, None, stamp(fz[4]), "s" + ("" if "o" in f0[5] else "t") + ("" if "n" in fz[5] else "l"), ty, chain(trip, o) if len(trip) > 1 else None]
+            if sa:
+                row.append([mins(sa[1], o), mins(sa[2], o) if sa[2] else None])
+            elif row[14] is None:
+                row.pop()
             H.setdefault(cs, []).append(row); add += 1
     for cs in H:
         H[cs].sort(key=lambda r: r[1], reverse=True)

@@ -176,7 +176,7 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tab[aria-selected="true"]::after { background: var(--accent); } }
 .panel { padding-top: 16px; }
 .panel[hidden] { display: none; }
-body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] .cs-only { display: none; }
+body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] .cs-only, body[data-tab="fp"] .cs-only { display: none; }
 
 .search { position: relative; }
 .hnav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
@@ -255,7 +255,7 @@ body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] 
 .ph-same { background: color-mix(in srgb, var(--accent, #3B82F6) 14%, transparent); border-radius: 6px; } .ph-sw { display: block; color: var(--accent, #3B82F6) !important; font-weight: 700; }
 .ph-g { font-size: 9px; font-weight: 700; color: var(--muted); margin-left: 1px; vertical-align: super; }
 .ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child, .ph-r > span:nth-child(2), .ph-r > span:nth-child(3) { white-space: nowrap; }
-.ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); }
+.ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .via small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 400; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); } .ph-r > .ph-rt { grid-column: 1 / -1; line-height: 1.35; } .ph-rt small { font-size: 10px; }
 .ph-x { font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .ph-s { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
 .si-src { font-size: 11px; color: var(--muted); margin-top: 4px; }
@@ -1011,7 +1011,7 @@ body[data-tab="oz"] #alTabs { display: none; }
 .cm-stops li::before { content: ""; position: absolute; left: 4px; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .cm-stops li.end::before { background: var(--warn); }
 /* 비행준비 (공항별 유의사항, PC 개발 서버 전용) */
-.pk-sub[data-pks="fp"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }   /* 비행준비: 눌러도 글자 블럭(선택) 안 잡힘 */
+.fp-panel { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }   /* 비행준비: 눌러도 글자 블럭(선택) 안 잡힘 */
 .fp-card { padding: 14px 16px; }
 .fp-mode { margin-bottom: 10px; } .fp-mode button { font-size: 14px; padding: 8px 0; }
 .at-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
@@ -1169,9 +1169,10 @@ i.gm { font-style: normal; display: inline-block; min-width: 1em; padding: 0 2px
       <span id="net" class="pill">확인 중</span>
       <button type="button" class="menu-btn" id="menuBtn" aria-label="메뉴 열기" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="dot" id="menuDot" hidden></i></button>
     </div>
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tab-cs" aria-controls="panel-cs" aria-selected="true" data-tab="cs">CallSign조회</button>
+    <div class="tabs n4" role="tablist">
+      <button class="tab" role="tab" id="tab-cs" aria-controls="panel-cs" aria-selected="true" data-tab="cs">편명조회</button>
       <button class="tab" role="tab" id="tab-oz" aria-controls="panel-cs" aria-selected="false" data-tab="oz" hidden>아시아나</button>
+      <button class="tab" role="tab" id="tab-fp" aria-controls="panel-fp" aria-selected="false" data-tab="fp">운항준비</button>
       <button class="tab" role="tab" id="tab-ft" aria-controls="panel-ft" aria-selected="false" data-tab="ft">비행시간</button>
       <button class="tab" role="tab" id="tab-cm" aria-controls="panel-cm" aria-selected="false" data-tab="cm">출퇴근</button>
       <button class="tab" role="tab" id="tab-pk" aria-controls="panel-pk" aria-selected="false" data-tab="pk">개발중<span class="new" aria-label="개발 중 기능"></span></button>
@@ -1657,13 +1658,8 @@ i.gm { font-style: normal; display: inline-block; min-width: 1em; padding: 0 2px
       <div id="cmShLine"></div>
     </div>
   </section>
-  <section class="panel" id="panel-pk" role="tabpanel" aria-labelledby="tab-pk" hidden>
-    <div class="seg al-tabs" id="pkSub" role="tablist" aria-label="개발중 메뉴">
-      <button type="button" role="tab" data-pks="fp" aria-pressed="true">비행준비</button>
-      <button type="button" role="tab" data-pks="pa" aria-pressed="false">FLT Package 분석</button>
-      <button type="button" role="tab" data-pks="rs" aria-pressed="false">근무표 등록</button>
-    </div>
-    <div class="pk-sub" data-pks="fp">
+  <section class="panel" id="panel-fp" role="tabpanel" aria-labelledby="tab-fp" hidden>
+    <div class="fp-panel">
       <div id="fpNone" class="card fp-empty">공항별 이·착륙 유의사항 · 준비 중입니다.</div>
       <div id="fpWrap" hidden>
     <div class="seg fp-mode" id="fpMode" role="tablist" aria-label="비행준비 메뉴">
@@ -1682,6 +1678,12 @@ i.gm { font-style: normal; display: inline-block; min-width: 1em; padding: 0 2px
     </div>
     <div id="fpOut"></div>
       </div>
+    </div>
+  </section>
+  <section class="panel" id="panel-pk" role="tabpanel" aria-labelledby="tab-pk" hidden>
+    <div class="seg al-tabs" id="pkSub" role="tablist" aria-label="개발중 메뉴">
+      <button type="button" role="tab" data-pks="pa" aria-pressed="true">FLT Package 분석</button>
+      <button type="button" role="tab" data-pks="rs" aria-pressed="false">근무표 등록</button>
     </div>
     <div class="pk-sub" data-pks="pa" hidden>
     <p class="pk-intro"><b>FLT Package 분석</b>은 본인 <b>Gemini API 키</b>를 등록한 분만 쓸 수 있습니다. </p>
@@ -2270,7 +2272,7 @@ window.ROSTER = (() => {
       }).join("");
       return;
     }
-    $("rcDay").innerHTML = `<h3>${+mo}월 ${+d}일 (${w})</h3>` + (evs.length ? evs.map((e) => `<div class="rc-it"><span class="tag k-${esc(e.kind)}">${esc(KIND[e.kind] || e.kind)}</span><div>${esc(line(e))}${e.d !== sel ? `<small>${esc(e.d.slice(5).replace("-", "/"))} 시작 · 계속</small>` : ""}${e.kst ? `<small>${esc(e.kst)}</small>` : ""}${e.note ? `<small${e.alert ? ' style="color:var(--warn);font-weight:700"' : ""}>${e.alert ? "⚠ " : ""}${esc(e.note)}</small>` : ""}${e.kind === "FLT" && e.flt ? `<span class="rc-go"><button type="button" data-go="cs" data-f="${esc(e.flt)}">편 정보 · 기상</button>${e.dep && e.arr ? `<button type="button" data-go="fp" data-dep="${esc(e.dep)}" data-arr="${esc(e.arr)}">비행준비</button>` : ""}</span>` : ""}</div></div>`).join("") : `<p class="rc-src">일정 없음</p>`);
+    $("rcDay").innerHTML = `<h3>${+mo}월 ${+d}일 (${w})</h3>` + (evs.length ? evs.map((e) => `<div class="rc-it"><span class="tag k-${esc(e.kind)}">${esc(KIND[e.kind] || e.kind)}</span><div>${esc(line(e))}${e.d !== sel ? `<small>${esc(e.d.slice(5).replace("-", "/"))} 시작 · 계속</small>` : ""}${e.kst ? `<small>${esc(e.kst)}</small>` : ""}${e.note ? `<small${e.alert ? ' style="color:var(--warn);font-weight:700"' : ""}>${e.alert ? "⚠ " : ""}${esc(e.note)}</small>` : ""}${e.kind === "FLT" && e.flt ? `<span class="rc-go"><button type="button" data-go="cs" data-f="${esc(e.flt)}">편 정보 · 기상</button>${e.dep && e.arr ? `<button type="button" data-go="fp" data-dep="${esc(e.dep)}" data-arr="${esc(e.arr)}">운항준비</button>` : ""}</span>` : ""}</div></div>`).join("") : `<p class="rc-src">일정 없음</p>`);
   }
   function openMonth(d) { if (d) { sel = d; cur = new Date(d + "T00:00:00"); cur.setDate(1); } paintMonth(); $("rcSheet").hidden = false; }
   $("rcGrid").addEventListener("click", (e) => { const c = e.target.closest("[data-d]"); if (!c) return; sel = c.dataset.d; if (sel.slice(0, 7) !== ymd(cur).slice(0, 7)) { cur = new Date(sel + "T00:00:00"); cur.setDate(1); } paintMonth(); });
@@ -2286,7 +2288,7 @@ window.ROSTER = (() => {
       else { document.getElementById("tab-cs").click(); const t = document.querySelector(`#alTabs [data-al="${al}"]`); if (t && t.getAttribute("aria-pressed") !== "true") t.click(); }
       const q = document.getElementById("q"); q.value = String(+m[2]); q.dispatchEvent(new Event("input", { bubbles: true }));
     } else {
-      document.getElementById("tab-pk").click(); const sb = document.querySelector('#pkSub [data-pks="fp"]'); if (sb) sb.click();
+      document.getElementById("tab-fp").click();
       const d = document.getElementById("fpDep"), a = document.getElementById("fpArr");
       if (d && a) { d.value = b.dataset.dep; a.value = b.dataset.arr; a.dispatchEvent(new Event("change")); }
     }
@@ -3100,7 +3102,7 @@ window.ROSTER = (() => {
 })();
 </script>
 <script>
-// ===================== 개발 예정 탭 서브 메뉴: 비행준비 · FLT Package 분석 · 근무표 등록 =====================
+// ===================== 개발 예정 탭 서브 메뉴: FLT Package 분석 · 근무표 등록 (비행준비는 '운항준비' 탭으로 옮김) =====================
 (() => {
   const box = document.getElementById("pkSub"), K = "csf-pk-sub";
   const show = (k) => {
@@ -3110,7 +3112,7 @@ window.ROSTER = (() => {
   };
   box.addEventListener("click", (e) => { const b = e.target.closest("button[data-pks]"); if (b) show(b.dataset.pks); });
   let k = null; try { k = localStorage.getItem(K); } catch (e) {}
-  show(["fp", "pa", "rs"].includes(k) ? k : "fp");
+  show(["pa", "rs"].includes(k) ? k : "pa");
 })();
 </script>
 <script>
@@ -3397,10 +3399,9 @@ window.FPREP = (() => {
     const needList = async () => { if (listed) return; listed = true; await loadList(); if (MODE === "note") { fillList(); paint(); } };
     const start = async () => { if (started) return; started = true; setMode(MODE); if (MODE === "atis") paint(); else needList(); };
     $("fpMode").addEventListener("click", (e) => { const b = e.target.closest("[data-fpm]"); if (!b || b.dataset.fpm === MODE) return; setMode(b.dataset.fpm); if (MODE === "note" && !listed) needList(); else paint(); });
-    const visible = () => document.body.dataset.tab === "pk" && !document.querySelector('.pk-sub[data-pks="fp"]').hidden;
+    const visible = () => document.body.dataset.tab === "fp";
     if (visible()) start();
     new MutationObserver(() => { if (visible()) start(); }).observe(document.body, { attributes: true, attributeFilter: ["data-tab"] });
-    document.getElementById("pkSub").addEventListener("click", () => setTimeout(() => { if (visible()) start(); }, 0));
   }
   init();
   return { forFlight, attach, fam, forType, on: ON };
@@ -3501,7 +3502,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v87", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v88", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3613,12 +3614,13 @@ window.csfStat = (() => {
   const SHORT = { KAL: "대한항공", JNA: "진에어", JJA: "제주항공", TWB: "트리니티", ESR: "이스타", APZ: "프레미아", AAR: "아시아나" };
   // 별도 상단 탭으로 보여 주는 항공사 (config 의 tab 값, 지금은 아시아나항공). 데이터에 없으면 탭도 숨김
   const MAINKEY = "csf-al-main";
-  const isSep = (k) => !!(DB && DB.airlines && DB.airlines[k] && DB.airlines[k].tab);
+  const GONE = new Set(["AAR"]);                             // 2026-12-16 대한항공으로 통합된 항공사 — 자료에 남아 있어도 탭에서 뺌
+  const isSep = (k) => !GONE.has(k) && !!(DB && DB.airlines && DB.airlines[k] && DB.airlines[k].tab);
   let SEP = null;
   function syncSepTab() {
     SEP = DB && DB.airlines ? (Object.keys(DB.airlines).find(isSep) || null) : null;
     $("tab-oz").hidden = !SEP;
-    $("tab-oz").closest(".tabs").classList.toggle("n4", !!SEP);
+    $("tab-oz").closest(".tabs").classList.add("n4");        // 탭 5개 (편명조회 · 운항준비 · 비행시간 · 출퇴근 · 개발중)
     if (SEP) $("tab-oz").innerHTML = `${esc(SHORT[SEP] || DB.airlines[SEP].name)}<span class="oz-dot" aria-hidden="true"></span>`;
   }
   const ofAL = (cs) => cs.slice(0, 3) === AL;
@@ -3628,11 +3630,11 @@ window.csfStat = (() => {
   }
   function renderAirlineTabs() {
     const al = (DB && DB.airlines) || {};
-    if (!al[AL]) AL = Object.keys(al)[0] || "KAL";
+    if (!al[AL] || GONE.has(AL)) AL = al.KAL ? "KAL" : Object.keys(al)[0] || "KAL";
     document.documentElement.dataset.al = AL;             // 항공사별 색상
     updateThemeColor();
     syncSepTab();
-    $("alTabs").innerHTML = Object.entries(al).filter(([k]) => !isSep(k)).map(([k, a]) =>
+    $("alTabs").innerHTML = Object.entries(al).filter(([k]) => !isSep(k) && !GONE.has(k)).map(([k, a]) =>
       `<button role="tab" data-al="${esc(k)}" aria-pressed="${k === AL}" aria-selected="${k === AL}">${esc(SHORT[k] || a.name)}</button>`).join("");
     const a = al[AL] || {};
     $("q").placeholder = `${a.iata || ""}17 / 17 / LAX / ${{ KAL: "B789", AAR: "A359", JNA: "B738", JJA: "B738", TWB: "A333", ESR: "B38M", APZ: "B789" }[AL] || "B738"}`;   // 편명 / 숫자 / 공항 / 기종
@@ -3973,7 +3975,18 @@ window.csfStat = (() => {
       const sa = r[10] != null ? at(r[10]) : null, hz = (d) => fz(d).replace("Z", "");
       const adt = tk ? (gOnly ? `${fz(tk)}<small class="ph-g">G</small>` : sq(et, fz(tk))) : "—";
       const aat = ld ? sq(el, fz(ld)) : air ? `<small>비행 중</small>` : "—";
-      body += `<div class="ph-r${same ? " ph-same" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}${x ? `<small class="ph-rt">${esc(r[2])}→${esc(r[3])}</small>` : ""}</span><span>${x ? "" : hz(sd) + "/"}${adt}</span><span>${sa ? hz(sa) + "/" : ""}${aat}</span><span>${f != null ? sq(et || el, hm(f)) : "—"}</span></div>`;
+      // 여러 구간을 한 편명으로 도는 운항(화물 등): r[14] = [[출발, 도착, 이륙분, 착륙분]…] (r[1] 기준 분, 못 본 칸 null) → 한 줄 + 구간 경로
+      // r[15] = [인천 예정 도착분, 게이트 도착분] (인천공항 자료, X 줄)
+      const ch = Array.isArray(r[14]) ? r[14] : null, sx = Array.isArray(r[15]) ? r[15] : null;
+      let rt = x ? `${esc(r[2])}→${esc(r[3])}` : "";
+      if (ch && (ch.length > 1 || ch[ch.length - 1][1] !== r[3])) {
+        rt = esc(ch[0][0]) + ch.map((l) => `→${esc(l[1])}${l[3] != null ? ` <i class="ph-e">~</i>${hz(at(l[3]))}` : `<small>(미관측)</small>`}`).join(" ");
+        if (ch[ch.length - 1][1] !== r[3]) rt += ` → … ${esc(r[3])}`;
+      }
+      const st0 = r[6] != null ? r[6] : r[8];
+      const tot = ch && ch.length > 1 && r[7] != null && st0 != null && r[7] > st0 ? r[7] - st0 : null;   // 여러 구간: 첫 이륙(없으면 게이트 출발)~마지막 착륙
+      const sat = sa ? hz(sa) + "/" : sx && sx[0] != null ? hz(at(sx[0])) + "/" : "";
+      body += `<div class="ph-r${same ? " ph-same" : ""}${rt ? " ph-x" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}</span><span>${x ? "" : hz(sd) + "/"}${adt}</span><span>${sat}${aat}</span><span>${f != null ? sq(et || el, hm(f)) : tot != null ? sq(true, hm(tot)) : "—"}</span>${rt ? `<small class="ph-rt">${rt}</small>` : ""}</div>`;
     }
 
     let sum = [];
@@ -4470,6 +4483,9 @@ window.csfStat = (() => {
     if (el.open && !el.querySelector(".fc-g, .fc-none")) el.insertAdjacentHTML("beforeend", fcTable(el.dataset.fc));
   }, true);
   const tname = (t) => (DB.type_names || {})[t] || "";
+  // 화물편·대한항공 화물기는 화물기 이름으로 (B77L = 777-200LR 과 777F 가 같은 ICAO 코드, 대한항공에는 777-200LR 이 없음)
+  const FRT = { B77L: "Boeing 777F", B744: "Boeing 747-400F", B748: "Boeing 747-8F", B763: "Boeing 767-300F", A332: "Airbus A330-200F" };
+  const tnameF = (t, f, cs) => ((f && f.sch && f.sch.cargo) || (t === "B77L" && /^KAL/.test(cs || ""))) && FRT[t] ? `${FRT[t]} (화물기)` : tname(t);
 
   function apBlock(code, cls) {
     const a = ap(code);
@@ -4484,21 +4500,31 @@ window.csfStat = (() => {
     const r = f.r && f.r.length >= 2 ? f.r : schedRoute(f.sch);
     if (r) {
       h += `<div class="route">${apBlock(r[0], "org")}<div class="arrow">→</div>${apBlock(r[r.length - 1], "dst")}</div>`;
+      const est = !!(f.r && f.r.length >= 2) && !f.memo;                 // VRS(사용자들이 모은 편명별 경로) = 추정
       if (r.length > 2) {
-        h += `<div class="via">전체 경로: ${r.map((c) => { const a = ap(c); return `<b>${esc(a.iata || c)}</b>`; }).join(" → ")}</div>`;
+        h += `<div class="via">전체 경로${est ? "<small>(추정)</small>" : ""}: ${r.map((c) => { const a = ap(c); return `<b>${esc(a.iata || c)}</b>`; }).join(" → ")}</div>`;
+      }
+      const lastCh = DEP && DEP.h && (DEP.h[cs] || []).find((x) => Array.isArray(x[14]) && x[14].length > 1);   // ADS-B 로 본 가장 최근 여러 구간 운항
+      if (lastCh) {
+        const c = lastCh[14], pts = [c[0][0], ...c.map((l) => l[1])], d0 = utcOf(lastCh[1]);
+        h += `<div class="via">최근 실제<small>(ADS-B ${fdl(d0, lastCh[4])})</small>: ${pts.map((x) => `<b>${esc(x)}</b>`).join(" → ")}${c[c.length - 1][1] !== lastCh[3] ? ` → … <b>${esc(lastCh[3])}</b>` : ""}</div>`;
       }
     } else {
       h += `<div class="none"><b>노선 정보 없음</b> — 기종만 관측된 Call Sign입니다.</div>`;
     }
     const ty = f.ty || [], nt = nextType(f.sch);
     if (!ty.length && nt) {
-      h += `<div class="type"><div class="tcode">${esc(nt[4])}</div><div><div class="tname">${esc(tname(nt[4]) || "기종")}</div>
+      h += `<div class="type"><div class="tcode">${esc(nt[4])}</div><div><div class="tname">${esc(tnameF(nt[4], f, cs) || "기종")}</div>
         <div class="tmeta">공항 스케줄 기준 · ${fdate(utcOf(nt[0]))}${nt[5] ? " · " + esc(nt[5]) : ""}</div></div></div>`;
+    } else if (f.sch && f.sch.cargo && nt && ty.length && new Set([...ty.map((x) => x.t), ...(f.sch.inst || []).map((i) => i[4]).filter(Boolean)]).size > 1) {
+      const all = [...new Set([nt[4], ...(f.sch.inst || []).map((i) => i[4]).filter(Boolean), ...ty.map((x) => x.t)])];
+      h += `<div class="type"><div class="tcode">${esc(nt[4])}</div><div><div class="tname">${esc(tnameF(nt[4], f, cs) || "기종")}</div>
+        <div class="tmeta">다음 운항 ${fdl(utcOf(nt[0]), 540)}${nt[5] ? " · " + esc(nt[5]) : ""} · 편마다 다름: ${all.map(esc).join("·")}</div></div></div>`;
     } else if (ty.length) {
       const p = ty[0];
       const meta = p.manual ? `<span class="tag manual">수동 지정</span>` :
         `관측 ${p.n}일 · 최근 ${esc(p.last)}${p.reg ? " · " + esc(p.reg) : ""}`;
-      h += `<div class="type"><div class="tcode">${esc(p.t)}</div><div><div class="tname">${esc(tname(p.t) || "기종")}</div><div class="tmeta">${meta}</div></div></div>`;
+      h += `<div class="type"><div class="tcode">${esc(p.t)}</div><div><div class="tname">${esc(tnameF(p.t, f, cs) || "기종")}</div><div class="tmeta">${meta}</div></div></div>`;
       if (ty.length > 1) h += `<div class="alts">${ty.slice(1).map((t) => `<span>${esc(t.t)}${t.n ? " ×" + t.n : ""}</span>`).join("")}</div>`;
     } else {
       h += `<div class="type"><div class="tcode">—</div><div><div class="tname">기종 미확인</div><div class="tmeta">업데이트 시 ADS-B 관측으로 누적됩니다</div></div></div>`;
@@ -4961,7 +4987,7 @@ window.csfStat = (() => {
       } catch (e) { err = "net"; }
     }
     if (my !== regSeq) return;
-    if (!F) { $("result").innerHTML = `<div class="card none"><b>${esc(reg)}</b> ${err === "nf" ? "은 수집 대상(대한항공 · 아시아나 · 진에어 · 제주항공 · 트리니티 · 이스타 · 에어프레미아)에 없거나 아직 운항 기록이 없습니다." : "운항 기록을 받으려면 인터넷 연결이 필요합니다."}</div>`; return; }
+    if (!F) { $("result").innerHTML = `<div class="card none"><b>${esc(reg)}</b> ${err === "nf" ? "은 수집 대상(대한항공 · 진에어 · 제주항공 · 트리니티 · 이스타 · 에어프레미아)에 없거나 아직 운항 기록이 없습니다." : "운항 기록을 받으려면 인터넷 연결이 필요합니다."}</div>`; return; }
     $("result").innerHTML = regHtml(reg, F, at, err);
   }
   function regHtml(reg, F, at, err) {
@@ -5062,7 +5088,7 @@ window.csfStat = (() => {
     return `<div class="card intro"><div class="intro-h"><b>운항 도우미로 할 수 있는 것</b><button type="button" class="x" data-intro="close" aria-label="안내 닫기">닫기</button></div>
       <p>위 검색칸에 넣어 보세요 (눌러도 됩니다)</p>
       <div class="intro-q">${t(exq, "편명 · 콜사인 → 기종 · 노선 · 1주 스케줄")}${t("LAX", "공항 → 그 공항 노선 · 날씨 · 일출")}${t("B789", "기종 → 운항 노선")}${t("HL7204", "기번 → 최근 1주 운항")}</div>
-      <ul><li><b>비행시간</b> 탭: 교대 시각 · Flight/Block Time · 로그북</li><li><b>출퇴근</b> 탭: 공항버스 · 열차 시간</li><li><b>개발중</b> 탭: 근무표 · 비행준비(유의사항 · ATIS)</li></ul>
+      <ul><li><b>비행시간</b> 탭: 교대 시각 · Flight/Block Time · 로그북</li><li><b>출퇴근</b> 탭: 공항버스 · 열차 시간</li><li><b>운항준비</b> 탭: 공항별 유의사항 · ATIS</li><li><b>개발중</b> 탭: FLT Package 분석 · 근무표</li></ul>
       <p class="intro-i">✈ 인터넷 될 때 한 번 열어 두면 <b>비행 중(오프라인)</b>에도 그대로 볼 수 있습니다.</p>${inst}</div>`;
   }
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); window.__bip = e; if (!$("q").value.trim()) renderRecent(); });
@@ -6082,7 +6108,7 @@ window.csfStat = (() => {
   });
   $("q").value = store.get(QKEY) || "";   // 앱을 다시 열어도 마지막 입력 복원
   search();
-  showTab(["ft", "pk", "oz", "cm"].includes(store.get(TABKEY)) ? store.get(TABKEY) : (isSep(AL) ? "oz" : "cs"));
+  showTab(["ft", "pk", "oz", "cm", "fp"].includes(store.get(TABKEY)) ? store.get(TABKEY) : (isSep(AL) ? "oz" : "cs"));
 
   if (navigator.onLine) { loadWx(); loadFx(); loadFc(); loadDep(); }
   // 온라인이면 조용히 최신 데이터 확인 (오프라인/파일 모드에서는 생략)
