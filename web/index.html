@@ -255,7 +255,7 @@ body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] 
 .ph-same { background: color-mix(in srgb, var(--accent, #3B82F6) 14%, transparent); border-radius: 6px; } .ph-sw { display: block; color: var(--accent, #3B82F6) !important; font-weight: 700; }
 .ph-g { font-size: 9px; font-weight: 700; color: var(--muted); margin-left: 1px; vertical-align: super; }
 .ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child, .ph-r > span:nth-child(2), .ph-r > span:nth-child(3) { white-space: nowrap; }
-.ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .via small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 400; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); } .ph-r > .ph-rt { grid-column: 1 / -1; line-height: 1.35; } .ph-rt small { font-size: 10px; }
+.ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .legs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 6px; } .legs button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); } .legs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; } .leg-note { font-size: 11.5px; color: var(--muted); padding: 0 16px 12px; line-height: 1.45; } .via small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 400; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); } .ph-r > .ph-rt { grid-column: 1 / -1; line-height: 1.35; } .ph-rt small { font-size: 10px; }
 .ph-x { font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .ph-s { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
 .si-src { font-size: 11px; color: var(--muted); margin-top: 4px; }
@@ -3502,7 +3502,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v88", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v89", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -4494,15 +4494,38 @@ window.csfStat = (() => {
       <div class="city">${esc([a.city, a.cc].filter(Boolean).join(", "))}</div></div>`;
   }
 
-  function renderFlight(cs, f) {
+  // 여러 구간 경로에서 고른 구간 → 경로 안의 위치 (없으면 -1 = 전체)
+  function legIndex(r, leg) {
+    if (!r || r.length < 3 || !leg || !leg.a) return -1;
+    const is = (c, x) => c === x || (ap(c).iata || "") === x;
+    if (leg.b) { for (let i = 0; i < r.length - 1; i++) if (is(r[i], leg.a) && is(r[i + 1], leg.b)) return i; return -1; }
+    for (let i = 0; i < r.length - 2; i++) if (is(r[i + 1], leg.a)) return i;   // 중간 공항까지 가는 구간
+    return -1;
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-legq]");
+    if (!b) return;
+    const box = b.closest(".legs");
+    $("q").value = box.dataset.base + (b.dataset.legq ? " " + b.dataset.legq : "");
+    search();
+  });
+
+  function renderFlight(cs, f, leg) {
     const al = DB.airlines[cs.slice(0, 3)] || {};
     let h = `<div class="card"><div class="card-hd"><div class="cs-w"><div class="cs">${esc(cs)}</div>${icnId(cs) && f.sch && (f.sch.inst || []).length ? `<button type="button" class="cs-bell${WATCH.on(cs) ? " on" : ""}" data-bell="${esc(cs)}" aria-pressed="${WATCH.on(cs)}" aria-label="이 편 알림">🔔</button>` : ""}</div>${icnNext(cs, f)}</div>`;
-    const r = f.r && f.r.length >= 2 ? f.r : schedRoute(f.sch);
+    const rAll = f.r && f.r.length >= 2 ? f.r : schedRoute(f.sch);
+    const li = legIndex(rAll, leg);
+    const r = li >= 0 ? [rAll[li], rAll[li + 1]] : rAll;            // 고른 구간이 있으면 그 두 공항 기준으로 아래 정보(일출·환율·날씨·기상)를 보여 줌
     if (r) {
       h += `<div class="route">${apBlock(r[0], "org")}<div class="arrow">→</div>${apBlock(r[r.length - 1], "dst")}</div>`;
       const est = !!(f.r && f.r.length >= 2) && !f.memo;                 // VRS(사용자들이 모은 편명별 경로) = 추정
-      if (r.length > 2) {
-        h += `<div class="via">전체 경로${est ? "<small>(추정)</small>" : ""}: ${r.map((c) => { const a = ap(c); return `<b>${esc(a.iata || c)}</b>`; }).join(" → ")}</div>`;
+      if (rAll.length > 2) {
+        const I = (c) => ap(c).iata || c;
+        h += `<div class="via" style="padding-bottom:8px">전체 경로${est ? "<small>(추정)</small>" : ""}: ${rAll.map((c) => `<b>${esc(I(c))}</b>`).join(" → ")}</div>`;
+        const bt = [`<button type="button" data-legq="" aria-pressed="${li < 0}">${esc(I(rAll[0]))}→${esc(I(rAll[rAll.length - 1]))} 전체</button>`];
+        for (let i = 0; i < rAll.length - 1; i++) bt.push(`<button type="button" data-legq="${esc(I(rAll[i]) + "-" + I(rAll[i + 1]))}" aria-pressed="${li === i}">${esc(I(rAll[i]))}→${esc(I(rAll[i + 1]))}</button>`);
+        h += `<div class="legs" data-base="${esc((leg && leg.base) || cs)}">${bt.join("")}</div>`;
+        if (li >= 0) h += `<div class="leg-note">${esc(I(r[0]))}→${esc(I(r[1]))} 구간 기준으로 공항 · 일출 · 환율 · 날씨 · 기상을 보여 줍니다. 중간 공항의 예정 시각은 자료가 없고, 실제 이착륙은 아래 '지난 1주 운항'의 구간 줄(ADS-B)에 나옵니다.</div>`;
       }
       const lastCh = DEP && DEP.h && (DEP.h[cs] || []).find((x) => Array.isArray(x[14]) && x[14].length > 1);   // ADS-B 로 본 가장 최근 여러 구간 운항
       if (lastCh) {
@@ -5045,10 +5068,14 @@ window.csfStat = (() => {
     const tq = typeQuery(raw);
     if (tq) { $("result").innerHTML = renderTypes(tq); H?.seen(null); return; }
     tyFilter = "all";
-    const cands = candidates(raw);
+    // 편명 뒤 공항: "373 HAN"(HAN 까지 구간) · "373 HAN-PEN"(HAN→PEN 구간) — 여러 구간을 한 편명으로 도는 편
+    let leg = null, q0 = raw;
+    const lm = raw.trim().match(/^(.+?)\s+([A-Za-z]{3,4})(?:\s*[-→>]\s*([A-Za-z]{3,4}))?$/);
+    if (lm && candidates(lm[1]).some((c) => DB.flights[c])) { q0 = lm[1]; leg = { base: lm[1].trim(), a: lm[2].toUpperCase(), b: lm[3] ? lm[3].toUpperCase() : null }; }
+    const cands = candidates(q0);
     const hit = cands.find((c) => DB.flights[c]);
     if (hit && !ofAL(hit) && DB.airlines[hit.slice(0, 3)]) setAirline(hit.slice(0, 3), true);   // 다른 항공사 편명을 직접 입력하면 탭도 전환
-    if (hit) { $("result").innerHTML = renderFlight(hit, DB.flights[hit]); remember(hit); H?.seen(hit); }
+    if (hit) { $("result").innerHTML = renderFlight(hit, DB.flights[hit], leg || { base: raw.trim() }); remember(hit); H?.seen(hit); }
     else {
       H?.seen(null);
       if (cands.length) $("result").innerHTML = `<div class="card none"><b>${esc(cands[0])}</b> 에 대한 자료가 없습니다.</div>`;
@@ -5059,7 +5086,7 @@ window.csfStat = (() => {
     const keys = Object.keys(DB.flights);
     const more = [];
     for (const p of pre) for (const k of keys) if (k !== hit && k.startsWith(p) && !more.includes(k)) { more.push(k); if (more.length >= 8) break; }
-    if (more.length) $("sugg").innerHTML = `<h2>비슷한 Call Sign</h2>` + rowsHtml(more);
+    if (more.length) $("sugg").innerHTML = `<h2>비슷한 편명</h2>` + rowsHtml(more);
   }
 
   let rememberTimer, aptTimer;
