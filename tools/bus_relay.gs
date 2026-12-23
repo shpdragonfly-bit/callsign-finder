@@ -125,7 +125,8 @@ function flight_(fl) {
     if (!Array.isArray(it)) it = it.item ? [].concat(it.item) : [];
     it.forEach(function (x) {
       if (String(x.codeshare || "").toLowerCase() === "slave") return;
-      out.push({ t: z(x.scheduleDatetime), e: z(x.estimatedDatetime), io: op[1], ap: x.airportCode || "", term: x.terminalId || "", gate: x.gateNumber || "", chk: x.chkinRange || "", st: x.remark || "" });
+      out.push({ t: z(x.scheduleDatetime), e: z(x.estimatedDatetime), io: op[1], ap: x.airportCode || "", term: x.terminalId || "", gate: x.gateNumber || "", chk: x.chkinRange || "", st: x.remark || "",
+                 reg: String(x.aircraftRegNo || "").trim().toUpperCase(), ty: String(x.aircraftSubtype || "").trim().toUpperCase() });   // 2026-12-23 기번·기종 추가
     });
   });
   out.sort(function (a, b) { return a.t < b.t ? -1 : 1; });

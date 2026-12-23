@@ -1,0 +1,82 @@
+{
+ "HAN": {
+  "left": {
+   "x-ratelimit-api-units-remaining": "392"
+  },
+  "departures": {
+   "편수": 176,
+   "gate있음": 0,
+   "terminal있음": 173,
+   "화물편": 2,
+   "화물편gate": 0,
+   "KE편": 2,
+   "KE_gate": 0,
+   "KE_화물": 0,
+   "필드": [
+    "quality",
+    "revisedTime",
+    "runwayTime",
+    "scheduledTime",
+    "terminal"
+   ]
+  },
+  "arrivals": {
+   "편수": 198,
+   "gate있음": 0,
+   "terminal있음": 198,
+   "화물편": 1,
+   "화물편gate": 0,
+   "KE편": 2,
+   "KE_gate": 0,
+   "KE_화물": 0,
+   "필드": [
+    "quality",
+    "revisedTime",
+    "runwayTime",
+    "scheduledTime",
+    "terminal"
+   ]
+  }
+ },
+ "ANC": {
+  "left": {
+   "x-ratelimit-api-units-remaining": "390"
+  },
+  "departures": {
+   "편수": 52,
+   "gate있음": 0,
+   "terminal있음": 35,
+   "화물편": 4,
+   "화물편gate": 0,
+   "KE편": 1,
+   "KE_gate": 0,
+   "KE_화물": 0,
+   "필드": [
+    "quality",
+    "revisedTime",
+    "runway",
+    "runwayTime",
+    "scheduledTime",
+    "terminal"
+   ]
+  },
+  "arrivals": {
+   "편수": 87,
+   "gate있음": 0,
+   "terminal있음": 40,
+   "화물편": 18,
+   "화물편gate": 0,
+   "KE편": 1,
+   "KE_gate": 0,
+   "KE_화물": 0,
+   "필드": [
+    "quality",
+    "revisedTime",
+    "runway",
+    "runwayTime",
+    "scheduledTime",
+    "terminal"
+   ]
+  }
+ }
+}

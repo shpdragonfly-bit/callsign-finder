@@ -255,7 +255,7 @@ body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] 
 .ph-same { background: color-mix(in srgb, var(--accent, #3B82F6) 14%, transparent); border-radius: 6px; } .ph-sw { display: block; color: var(--accent, #3B82F6) !important; font-weight: 700; }
 .ph-g { font-size: 9px; font-weight: 700; color: var(--muted); margin-left: 1px; vertical-align: super; }
 .ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child, .ph-r > span:nth-child(2), .ph-r > span:nth-child(3) { white-space: nowrap; }
-.ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .legs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 6px; } .legs button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); } .legs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; } .leg-note { font-size: 11.5px; color: var(--muted); padding: 0 16px 12px; line-height: 1.45; } .via small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 400; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); } .ph-r > .ph-rt { grid-column: 1 / -1; line-height: 1.35; } .ph-rt small { font-size: 10px; }
+.ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .park { padding: 0 16px 10px; font-size: 13px; } .park b { font-weight: 700; } .park-s { font-family: var(--mono); color: var(--accent); font-size: 15px; } .park small { color: var(--muted); margin-left: 4px; font-size: 11px; } .park-m { font-size: 11.5px; color: var(--muted); margin-top: 2px; } .legs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 6px; } .legs button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); } .legs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; } .leg-note { font-size: 11.5px; color: var(--muted); padding: 0 16px 12px; line-height: 1.45; } .via small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 400; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); } .ph-r > .ph-rt { grid-column: 1 / -1; line-height: 1.35; } .ph-rt small { font-size: 10px; } .ph-st { color: var(--accent); font-weight: 700; }
 .ph-x { font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .ph-s { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
 .si-src { font-size: 11px; color: var(--muted); margin-top: 4px; }
@@ -3502,7 +3502,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v89", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v90", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3584,6 +3584,28 @@ window.csfStat = (() => {
       if (ch && typeof search === "function") search();
     } catch (e) {}
   }
+  // ---------- 해외 공항 주기 위치(추정): PC 가 ADS-B 로 따라가 마지막 위치 → 가장 가까운 스탠드 (fleet/park.json, 8일) ----------
+  const PKKEY2 = "csf-park";
+  let PARK = null;
+  try { PARK = JSON.parse(store.get(PKKEY2) || "null"); } catch (e) {}
+  async function loadPark() {
+    if (!navigator.onLine) return;
+    try {
+      const r = await fetch("https://raw.githubusercontent.com/shpdragonfly-bit/callsign-finder/fleet/park.json", { cache: "no-cache" });
+      if (!r.ok) return;
+      const t = await r.text(), d = JSON.parse(t);
+      if (!d || !Array.isArray(d.p)) return;
+      const ch = JSON.stringify((PARK || {}).p || []) !== JSON.stringify(d.p);
+      PARK = d; store.set(PKKEY2, t);
+      if (ch && typeof search === "function" && document.body.dataset.tab === "cs") search();
+    } catch (e) {}
+  }
+  // 이 편(편명) 또는 같은 기체(기번)의 최근 주기 기록. hours: 착륙 뒤 몇 시간까지
+  const parkOf = (cs, regs, hours) => {
+    if (!PARK || !PARK.p) return [];
+    const cut = new Date(Date.now() - (hours || 24) * 3600e3).toISOString().replace(/\D/g, "").slice(0, 12);
+    return PARK.p.filter((x) => x.tl >= cut && (x.c === cs || (regs && regs.has(x.r))));
+  };
   const ymKst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 7);
   const planOf = (cs, ym) => { const e = PLAN && PLAN.f && PLAN.f[cs]; return e && e.m ? e.m[ym] || null : null; };
 
@@ -3767,7 +3789,7 @@ window.csfStat = (() => {
     return fetch(`${FLT_RELAY}?s=f&fl=${encodeURIComponent(id)}`, { cache: "no-store" }).then((r) => r.json()).then((d) => {
       if (!d || !d.ok || !Array.isArray(d.f)) return;
       const k = new Date(Date.now() + 9 * 3600e3);
-      liveFlt[id] = { t: Date.now(), hm: `${p2(k.getUTCHours())}:${p2(k.getUTCMinutes())}`, list: d.f.map((x) => [x.t, x.e, x.io, x.ap, "", "", x.gate, x.st, x.term, x.chk]) };
+      liveFlt[id] = { t: Date.now(), hm: `${p2(k.getUTCHours())}:${p2(k.getUTCMinutes())}`, list: d.f.map((x) => [x.t, x.e, x.io, x.ap, "", x.reg || "", x.gate, x.st, x.term, x.chk]) };   // reg(기번): 새 중계(bus_relay.gs 2026-12-23)부터. 기종은 운항 자료 값 유지
       const el = document.querySelector(`[data-nx="${CSS.escape(id)}"]`), x = nextOf(liveFlt[id].list);
       if (el && x) el.outerHTML = icnBox(x, liveFlt[id].hm).replace('<div class="nx', `<div data-nx="${esc(id)}" class="nx`);
       const se = document.querySelector(`[data-sch="${CSS.escape(id)}"]`);
@@ -3872,7 +3894,7 @@ window.csfStat = (() => {
     const m = new Map((sc.inst || []).map((i) => [i[0], i.slice()])), lv = id && liveFlt[id];
     if (lv && lv.list.length) for (const x of lv.list) {
       const o = m.get(x[0]);
-      if (o) { o[1] = x[1] || o[1]; o[7] = x[7]; if (x[6]) o[6] = x[6]; if (x[8]) o[8] = x[8]; o.live = 1; }
+      if (o) { o[1] = x[1] || o[1]; o[7] = x[7]; if (x[6]) o[6] = x[6]; if (x[8]) o[8] = x[8]; if (x[5]) o[5] = x[5]; o.live = 1; }
       else { const n = x.slice(0, 9); n.live = 1; m.set(x[0], n); }
     }
     return [...m.values()].sort((p, q) => (p[0] < q[0] ? -1 : 1));
@@ -3980,7 +4002,9 @@ window.csfStat = (() => {
       const ch = Array.isArray(r[14]) ? r[14] : null, sx = Array.isArray(r[15]) ? r[15] : null;
       let rt = x ? `${esc(r[2])}→${esc(r[3])}` : "";
       if (ch && (ch.length > 1 || ch[ch.length - 1][1] !== r[3])) {
-        rt = esc(ch[0][0]) + ch.map((l) => `→${esc(l[1])}${l[3] != null ? ` <i class="ph-e">~</i>${hz(at(l[3]))}` : `<small>(미관측)</small>`}`).join(" ");
+        const pk = PARK && PARK.p ? PARK.p.filter((x) => x.c === cs) : [];
+        const stOf = (ap, m) => { if (m == null) return ""; const k = at(m).toISOString().replace(/\D/g, "").slice(0, 12), y = pk.find((x) => x.ap === ap && x.s && Math.abs(utcOf(x.tl) - utcOf(k)) <= 45 * 60e3); return y ? ` <b class="ph-st">${esc(y.s)}</b>` : ""; };
+        rt = esc(ch[0][0]) + ch.map((l) => `→${esc(l[1])}${l[3] != null ? ` <i class="ph-e">~</i>${hz(at(l[3]))}${stOf(l[1], l[3])}` : `<small>(미관측)</small>`}`).join(" ");
         if (ch[ch.length - 1][1] !== r[3]) rt += ` → … ${esc(r[3])}`;
       }
       const st0 = r[6] != null ? r[6] : r[8];
@@ -4526,6 +4550,13 @@ window.csfStat = (() => {
         for (let i = 0; i < rAll.length - 1; i++) bt.push(`<button type="button" data-legq="${esc(I(rAll[i]) + "-" + I(rAll[i + 1]))}" aria-pressed="${li === i}">${esc(I(rAll[i]))}→${esc(I(rAll[i + 1]))}</button>`);
         h += `<div class="legs" data-base="${esc((leg && leg.base) || cs)}">${bt.join("")}</div>`;
         if (li >= 0) h += `<div class="leg-note">${esc(I(r[0]))}→${esc(I(r[1]))} 구간 기준으로 공항 · 일출 · 환율 · 날씨 · 기상을 보여 줍니다. 중간 공항의 예정 시각은 자료가 없고, 실제 이착륙은 아래 '지난 1주 운항'의 구간 줄(ADS-B)에 나옵니다.</div>`;
+      }
+      const regs = new Set(((f.sch && f.sch.inst) || []).map((i) => i[5]).filter(Boolean));
+      for (const x of parkOf(cs, regs, 30)) {
+        const z = (k) => `${k.slice(8, 10)}${k.slice(10, 12)}Z`, md = `${+x.tl.slice(4, 6)}/${+x.tl.slice(6, 8)}`;
+        const dep = li >= 0 && (ap(r[0]).iata || r[0]) === x.ap;                     // 고른 구간이 그 공항에서 출발 = 연결편
+        h += `<div class="park"><b>${esc(x.ap)} 주기 위치${x.s ? ` <span class="park-s">${esc(x.s)}</span>` : " 미확인"}</b><small>(추정${dep ? " · 이 구간 출발 위치" : ""})</small>
+          <div class="park-m">${md} ${z(x.tl)} 착륙 · ${z(x.te)} 마지막 신호${x.r ? " · " + esc(x.r) : ""}${x.s && x.m > 40 ? ` · 스탠드까지 ${x.m}m` : ""}${x.q === "move" ? " · 마지막 신호 때 이동 중" : ""} · ADS-B · 스탠드 © OpenStreetMap</div></div>`;
       }
       const lastCh = DEP && DEP.h && (DEP.h[cs] || []).find((x) => Array.isArray(x[14]) && x[14].length > 1);   // ADS-B 로 본 가장 최근 여러 구간 운항
       if (lastCh) {
@@ -5234,7 +5265,7 @@ window.csfStat = (() => {
     if (q && !/^\d+[A-Z]?$/i.test(q) && !airportCode(q)) { $("q").value = ""; store.set(QKEY, ""); }
     setAirline(b.dataset.al);
   });
-  loadData(); renderNet(); loadPlan();
+  loadData(); renderNet(); loadPlan(); loadPark();
   // ---------- 조회 기록: 뒤로 · 앞으로 가기 (항공사 탭별로 따로) ----------
   // 결과가 1초 이상 떠 있던 조회만 기록 (입력 중간 단계 제외), 항공사별 최근 30건 기기에 저장.
   // 다른 항공사 탭으로 가면 그 항공사의 기록으로 바뀌고, 돌아오면 보던 위치부터 이어짐.

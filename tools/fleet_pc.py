@@ -173,7 +173,7 @@ def push(tok):
         for f in fs:
             full = os.path.join(dp, f)
             rel = os.path.relpath(full, OUT).replace(os.sep, "/")
-            if rel.startswith(".git") or "(conflicted copy" in rel or "(충돌" in rel:   # 클라우드 동기화 충돌 사본은 올리지 않음
+            if rel.startswith(".git") or rel.endswith(".tmp") or "(conflicted copy" in rel or "(충돌" in rel:   # 클라우드 동기화 충돌 사본·쓰는 중 파일은 올리지 않음
                 continue
             b = open(full, "rb").read()
             cur[rel] = blob_sha(b)
@@ -214,6 +214,7 @@ WAKE = os.path.join(ROOT, "private", "fleet_wake.json")
 TASK = "FLT Assist 기번 수집"
 EVERY_MIN = 10                  # 수집 간격 (분) — ADS-B 이착륙 추정 오차가 이 간격 안쪽
 WAKE_MIN = 55                   # 이 간격마다 GitHub '날씨 갱신'(update-weather)을 직접 실행 요청 → 지난 1주 운항 · AeroDataBox(6시간마다) 반영
+DATA_MIN = 175                  # 이 간격마다 '운항 자료 갱신'(update-callsign-data) 실행 요청 → 인천공항 게이트·기번·상태 (GitHub 정기 실행은 7~14시간씩 밀림)
 
 
 def _st():
@@ -249,21 +250,26 @@ def reschedule(st):
         log("자동 수집 간격 바꾸기 실패 (%s)" % type(e).__name__)
 
 
-def wake(tok, st):
+def _dispatch(tok, st, wf, name, every_min, key):
     now = time.time()
-    if now - st.get("t", 0) < WAKE_MIN * 60:
+    if now - st.get(key, 0) < every_min * 60:
         return
-    st["t"] = now
+    st[key] = now
     try:
-        http("https://api.github.com/repos/%s/actions/workflows/wx.yml/dispatches" % REPO, data={"ref": "main"}, method="POST", tok=tok)
-        st.pop("err", None)
+        http("https://api.github.com/repos/%s/actions/workflows/%s/dispatches" % (REPO, wf), data={"ref": "main"}, method="POST", tok=tok)
+        st.pop(key + "err", None)
     except urllib.error.HTTPError as e:
-        if st.get("err") != e.code or now - st.get("errt", 0) > 86400:   # 같은 실패는 하루 한 번만 기록
-            log("날씨 갱신 실행 요청 실패 HTTP %s%s" % (e.code, " (토큰에 Actions 읽기/쓰기 권한 추가 필요)" if e.code in (403, 404) else ""))
-            st["errt"] = now
-        st["err"] = e.code
+        if st.get(key + "err") != e.code or now - st.get(key + "errt", 0) > 86400:   # 같은 실패는 하루 한 번만 기록
+            log("%s 실행 요청 실패 HTTP %s%s" % (name, e.code, " (토큰에 Actions 읽기/쓰기 권한 추가 필요)" if e.code in (403, 404) else ""))
+            st[key + "errt"] = now
+        st[key + "err"] = e.code
     except Exception as e:
-        log("날씨 갱신 실행 요청 실패 %s" % type(e).__name__)
+        log("%s 실행 요청 실패 %s" % (name, type(e).__name__))
+
+
+def wake(tok, st):
+    _dispatch(tok, st, "wx.yml", "날씨 갱신", WAKE_MIN, "t")
+    _dispatch(tok, st, "update.yml", "운항 자료 갱신", DATA_MIN, "tu")
 
 
 def main():
@@ -291,6 +297,11 @@ def main():
         plan_pc.build(plan_pc.plan_dir(ROOT), os.path.join(OUT, "plan.json"), log)
     except Exception as e:
         log("운항 계획 처리 실패 %s" % type(e).__name__)
+    try:                                                   # 해외 공항(ANC·HAN) 주기 위치: 접근·착륙 중인 대한항공 기체를 1분마다 따라가는 작업 띄우기
+        import park_pc
+        park_pc.launch(log)
+    except Exception as e:
+        log("주기 위치 처리 실패 %s" % type(e).__name__)
     st = _st()
     reschedule(st)
     try:
