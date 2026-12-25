@@ -1,0 +1,394 @@
+{
+ "ICN조회": {
+  "합계": {
+   "departures": {
+    "편수": 293,
+    "상대공항 gate": 62,
+    "KE": 92,
+    "KE 상대공항 gate": 21,
+    "상대공항 필드": [
+     "airport",
+     "baggageBelt",
+     "gate",
+     "quality",
+     "revisedTime",
+     "runway",
+     "runwayTime",
+     "scheduledTime",
+     "terminal"
+    ]
+   },
+   "arrivals": {
+    "편수": 319,
+    "상대공항 gate": 161,
+    "KE": 106,
+    "KE 상대공항 gate": 43,
+    "상대공항 필드": [
+     "airport",
+     "checkInDesk",
+     "gate",
+     "quality",
+     "revisedTime",
+     "runway",
+     "runwayTime",
+     "scheduledTime",
+     "terminal"
+    ]
+   }
+  },
+  "공항별[도착편수,도착gate,출발편수,출발gate]": {
+   "AKL": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "AMS": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "AUH": [
+    2,
+    0,
+    1,
+    1
+   ],
+   "BCN": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "BKI": [
+    1,
+    1,
+    0,
+    0
+   ],
+   "BNE": [
+    1,
+    1,
+    0,
+    0
+   ],
+   "CJU": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "CPH": [
+    1,
+    0,
+    1,
+    1
+   ],
+   "CTS": [
+    2,
+    0,
+    13,
+    13
+   ],
+   "DOH": [
+    2,
+    0,
+    1,
+    1
+   ],
+   "DXB": [
+    2,
+    0,
+    2,
+    2
+   ],
+   "FRA": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "FUK": [
+    12,
+    10,
+    19,
+    19
+   ],
+   "HKG": [
+    12,
+    11,
+    12,
+    12
+   ],
+   "IST": [
+    2,
+    0,
+    1,
+    1
+   ],
+   "KIX": [
+    21,
+    0,
+    27,
+    27
+   ],
+   "KUL": [
+    2,
+    1,
+    1,
+    1
+   ],
+   "MAD": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "MXP": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "NRT": [
+    19,
+    19,
+    34,
+    33
+   ],
+   "OKA": [
+    2,
+    0,
+    8,
+    8
+   ],
+   "PEK": [
+    4,
+    0,
+    7,
+    7
+   ],
+   "PUS": [
+    3,
+    3,
+    1,
+    1
+   ],
+   "SFO": [
+    4,
+    4,
+    2,
+    2
+   ],
+   "SIN": [
+    8,
+    0,
+    3,
+    3
+   ],
+   "SZX": [
+    4,
+    0,
+    2,
+    2
+   ],
+   "TAE": [
+    1,
+    1,
+    0,
+    0
+   ],
+   "TPE": [
+    6,
+    6,
+    11,
+    11
+   ],
+   "UKB": [
+    2,
+    0,
+    5,
+    5
+   ],
+   "YVR": [
+    3,
+    2,
+    2,
+    2
+   ],
+   "YYZ": [
+    1,
+    1,
+    2,
+    2
+   ]
+  },
+  "gate 없는 공항": [
+   "ADD",
+   "AOJ",
+   "ATL",
+   "BKK",
+   "BOS",
+   "CAN",
+   "CDG",
+   "CEB",
+   "CGK",
+   "CGO",
+   "CGQ",
+   "CKG",
+   "CNX",
+   "CRK",
+   "CSX",
+   "CXR",
+   "DAD",
+   "DFW",
+   "DLC",
+   "DPS",
+   "DTW",
+   "EWR",
+   "FCO",
+   "FOC",
+   "FSZ",
+   "GUM",
+   "HAK",
+   "HAN",
+   "HGH",
+   "HIJ",
+   "HKD",
+   "HKT",
+   "HND",
+   "HNL",
+   "HRB",
+   "IAD",
+   "JFK",
+   "KHH",
+   "KIJ",
+   "KKJ",
+   "KLO",
+   "KMG",
+   "KMJ",
+   "KOJ",
+   "KTI",
+   "KTM",
+   "LAS",
+   "LAX",
+   "LHR",
+   "MDC",
+   "MFM",
+   "MNL",
+   "MSP",
+   "MUC",
+   "MYJ",
+   "NGB",
+   "NGO",
+   "NKG",
+   "OIT",
+   "ORD",
+   "PKX",
+   "PQC",
+   "PVG",
+   "RGN",
+   "RMQ",
+   "SAI",
+   "SDJ",
+   "SEA",
+   "SGN",
+   "SHE",
+   "SHI",
+   "SLC",
+   "SPN",
+   "SYD",
+   "TAG",
+   "TAK",
+   "TAO",
+   "TFU",
+   "TNA",
+   "TSN",
+   "UBN",
+   "VTE",
+   "WEH",
+   "WNZ",
+   "WUH",
+   "WUX",
+   "XIY",
+   "XMN",
+   "YGJ",
+   "YNJ",
+   "YNT"
+  ]
+ },
+ "NRT": {
+  "departures": {
+   "편수": 86,
+   "gate": 65,
+   "KE": 1,
+   "KE gate": 1
+  },
+  "arrivals": {
+   "편수": 77,
+   "gate": 38,
+   "KE": 3,
+   "KE gate": 3
+  }
+ },
+ "LAX": {
+  "departures": {
+   "편수": 410,
+   "gate": 0,
+   "KE": 3,
+   "KE gate": 0
+  },
+  "arrivals": {
+   "편수": 359,
+   "gate": 0,
+   "KE": 3,
+   "KE gate": 0
+  }
+ },
+ "JFK": {
+  "departures": {
+   "편수": 341,
+   "gate": 0,
+   "KE": 3,
+   "KE gate": 0
+  },
+  "arrivals": {
+   "편수": 294,
+   "gate": 0,
+   "KE": 2,
+   "KE gate": 0
+  }
+ },
+ "CDG": {
+  "departures": {
+   "편수": 380,
+   "gate": 0,
+   "KE": 2,
+   "KE gate": 0
+  },
+  "arrivals": {
+   "편수": 306,
+   "gate": 0,
+   "KE": 2,
+   "KE gate": 0
+  }
+ },
+ "SIN": {
+  "departures": {
+   "편수": 251,
+   "gate": 223,
+   "KE": 3,
+   "KE gate": 3
+  },
+  "arrivals": {
+   "편수": 273,
+   "gate": 0,
+   "KE": 4,
+   "KE gate": 0
+  }
+ },
+ "남은 사용량": {
+  "x-ratelimit-api-units-remaining": "358"
+ }
+}
