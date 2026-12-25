@@ -3502,7 +3502,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v90", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v91", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3588,6 +3588,7 @@ window.csfStat = (() => {
   const PKKEY2 = "csf-park";
   let PARK = null;
   try { PARK = JSON.parse(store.get(PKKEY2) || "null"); } catch (e) {}
+  const EQ = {"748":"B748","74H":"B748","74J":"B748","74N":"B748","744":"B744","74F":"B744","74Y":"B744","74X":"B744","77W":"B77W","772":"B772","77L":"B77L","77F":"B77L","77X":"B77L","773":"B773","788":"B788","789":"B789","781":"B78X","78J":"B78X","738":"B738","739":"B739","73H":"B738","73J":"B739","737":"B737","7M8":"B38M","7M9":"B39M","763":"B763","388":"A388","332":"A332","333":"A333","339":"A339","359":"A359","351":"A35K","321":"A321","32Q":"A21N","32N":"A20N","320":"A320","221":"BCS1","223":"BCS3"};   // 인천공항 기종 코드(IATA) → ICAO (updater/public_schedule.py IATA_EQUIP 와 같음)
   async function loadPark() {
     if (!navigator.onLine) return;
     try {
@@ -3789,7 +3790,7 @@ window.csfStat = (() => {
     return fetch(`${FLT_RELAY}?s=f&fl=${encodeURIComponent(id)}`, { cache: "no-store" }).then((r) => r.json()).then((d) => {
       if (!d || !d.ok || !Array.isArray(d.f)) return;
       const k = new Date(Date.now() + 9 * 3600e3);
-      liveFlt[id] = { t: Date.now(), hm: `${p2(k.getUTCHours())}:${p2(k.getUTCMinutes())}`, list: d.f.map((x) => [x.t, x.e, x.io, x.ap, "", x.reg || "", x.gate, x.st, x.term, x.chk]) };   // reg(기번): 새 중계(bus_relay.gs 2026-12-23)부터. 기종은 운항 자료 값 유지
+      liveFlt[id] = { t: Date.now(), hm: `${p2(k.getUTCHours())}:${p2(k.getUTCMinutes())}`, list: d.f.map((x) => [x.t, x.e, x.io, x.ap, EQ[x.ty] || "", x.reg || "", x.gate, x.st, x.term, x.chk]) };   // 기번·기종: 새 중계(bus_relay.gs 2026-12-25 배포)부터. 기종은 인천공항 IATA 코드 → ICAO
       const el = document.querySelector(`[data-nx="${CSS.escape(id)}"]`), x = nextOf(liveFlt[id].list);
       if (el && x) el.outerHTML = icnBox(x, liveFlt[id].hm).replace('<div class="nx', `<div data-nx="${esc(id)}" class="nx`);
       const se = document.querySelector(`[data-sch="${CSS.escape(id)}"]`);
@@ -3894,7 +3895,7 @@ window.csfStat = (() => {
     const m = new Map((sc.inst || []).map((i) => [i[0], i.slice()])), lv = id && liveFlt[id];
     if (lv && lv.list.length) for (const x of lv.list) {
       const o = m.get(x[0]);
-      if (o) { o[1] = x[1] || o[1]; o[7] = x[7]; if (x[6]) o[6] = x[6]; if (x[8]) o[8] = x[8]; if (x[5]) o[5] = x[5]; o.live = 1; }
+      if (o) { o[1] = x[1] || o[1]; o[7] = x[7]; if (x[6]) o[6] = x[6]; if (x[8]) o[8] = x[8]; if (x[4]) o[4] = x[4]; if (x[5]) o[5] = x[5]; o.live = 1; }
       else { const n = x.slice(0, 9); n.live = 1; m.set(x[0], n); }
     }
     return [...m.values()].sort((p, q) => (p[0] < q[0] ? -1 : 1));
@@ -4556,7 +4557,7 @@ window.csfStat = (() => {
         const z = (k) => `${k.slice(8, 10)}${k.slice(10, 12)}Z`, md = `${+x.tl.slice(4, 6)}/${+x.tl.slice(6, 8)}`;
         const dep = li >= 0 && (ap(r[0]).iata || r[0]) === x.ap;                     // 고른 구간이 그 공항에서 출발 = 연결편
         h += `<div class="park"><b>${esc(x.ap)} 주기 위치${x.s ? ` <span class="park-s">${esc(x.s)}</span>` : " 미확인"}</b><small>(추정${dep ? " · 이 구간 출발 위치" : ""})</small>
-          <div class="park-m">${md} ${z(x.tl)} 착륙 · ${z(x.te)} 마지막 신호${x.r ? " · " + esc(x.r) : ""}${x.s && x.m > 40 ? ` · 스탠드까지 ${x.m}m` : ""}${x.q === "move" ? " · 마지막 신호 때 이동 중" : ""} · ADS-B · 스탠드 © OpenStreetMap</div></div>`;
+          <div class="park-m">${md} ${z(x.tl)} ${x.q === "lost" ? "마지막 신호(접근 중)" : `착륙 · ${z(x.te)} 마지막 신호`}${x.r ? " · " + esc(x.r) : ""}${x.s && x.m > 25 ? ` · 스탠드까지 ${x.m}m` : ""}${x.sn > 1 ? ` · 같은 번호 ${x.sn}곳` : ""}${x.q === "move" ? " · 마지막 신호 때 이동 중" : ""}${x.q === "lost" ? " · 착륙 추정(지상 신호 없음)" : ""} · ADS-B · 스탠드 © OpenStreetMap</div></div>`;
       }
       const lastCh = DEP && DEP.h && (DEP.h[cs] || []).find((x) => Array.isArray(x[14]) && x[14].length > 1);   // ADS-B 로 본 가장 최근 여러 구간 운항
       if (lastCh) {

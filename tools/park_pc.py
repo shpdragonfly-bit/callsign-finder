@@ -11,6 +11,8 @@
   · 출처: ADS-B adsb.lol (ODbL) · 스탠드 © OpenStreetMap contributors (ODbL)
 """
 import datetime as dt, json, math, os, subprocess, sys, time, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "updater"))
+import adsb_guard  # noqa: E402  (429 쉬기 공용)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "private", "fleet")
@@ -56,7 +58,7 @@ def ensure_stands(icao, ap, log=print):
     except Exception as e:
         log("스탠드 지도 받기 실패 %s (%s)" % (icao, type(e).__name__))
 NM80 = 148.2          # 80NM (km)
-EVERY = 30            # 따라가기 간격(초) — 1분 결과는 짝수 번째만 골라 계산
+EVERY = 60            # 따라가기 간격(초) — 2026-12-25 30초와 1분 비교 11건 모두 같은 스탠드·0m → 1분
 AFTER_MIN = 30        # 착륙 후 이만큼 따라감
 LOST_MIN = 6          # 내린 뒤 신호가 이만큼 끊기면 끝 (트랜스폰더 끔)
 MAX_MIN = 90          # 착륙을 못 보면 이만큼 뒤 끝 (회항 · 지나가는 편)
@@ -95,16 +97,26 @@ def save_park(rec):
     jdump({"src": "ADS-B adsb.lol (ODbL) · 스탠드 © OpenStreetMap contributors (ODbL)", "p": lst}, p)
 
 
+STAND_M = 45          # 스탠드로 인정하는 거리(m) — 2026-12-23 150 → 45 (개발서버 요청: 40~50m)
+
+
 def stand(icao, lat, lon):
+    """가장 가까운 주기 자리 (번호 없는 자리 포함). 반환 (번호, 거리m, 같은 번호 수)
+    · 가장 가까운 자리가 번호 없는 자리면 번호는 빈칸 · 45m 넘게 떨어져도 빈칸
+    · 같은 번호가 그 공항에 두 곳 이상이면 그 수 (오픈스트리트맵에 다른 구역의 같은 번호가 있는 경우)"""
     pts = load(os.path.join(ROOT, "data", "stands", icao + ".json"), [])
     best = None
     for x in pts:
-        if not x.get("ref"):
-            continue
         m = km((lat, lon), (x["lat"], x["lon"])) * 1000
         if best is None or m < best[0]:
-            best = (m, x["ref"])
-    return (best[1], int(best[0])) if best and best[0] <= 150 else ("", int(best[0]) if best else -1)
+            best = (m, x.get("ref") or "")
+    if not best:
+        return "", -1, 0
+    m, ref = int(best[0]), best[1]
+    if not ref or m > STAND_M:
+        return "", m, 0
+    n = sum(1 for x in pts if (x.get("ref") or "") == ref)
+    return ref, m, n if n > 1 else 0
 
 
 def on_ground(ac):
@@ -126,11 +138,18 @@ def launch(log=print):
     for reg, c in (st.get("cur") or {}).items():                      # 접근 중: 80NM 안(20,000ft 아래 = 지나가는 순항편 제외) 또는 8,000ft 아래
         if (regs.get(reg) or {}).get("al") != "KAL":
             continue
-        p = c.get("p1") or []
+        p, p0 = c.get("p1") or [], c.get("p0") or []
         if len(p) < 3:
+            continue
+        try:                                                          # 15분 넘게 새 위치가 없는 진행 기록은 무시 (같은 기체를 오래된 위치로 계속 넣던 문제)
+            if now - dt.datetime.strptime(c.get("t1", ""), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc) > dt.timedelta(minutes=15):
+                continue
+        except Exception:
             continue
         best = None
         for icao, (ia, la, lo) in cand(reg).items():
+            if len(p0) >= 2 and km(p0[:2], (la, lo)) <= 40:
+                continue                                              # 이 구간이 바로 그 공항에서 출발 = 떠나는 편
             d = km(p[:2], (la, lo))
             if ((d <= NM80 and p[2] < 20000) or (p[2] <= 8000 and d <= 200)) and (best is None or d < best[0]):
                 best = (d, icao)
@@ -143,6 +162,8 @@ def launch(log=print):
         icao = byia.get(la[0])
         if icao and icao in cand(reg) and now - dt.datetime.strptime(la[1], "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc) <= dt.timedelta(minutes=12):
             want.setdefault(reg, [icao, "", "착륙 후"])
+    if adsb_guard.blocked_until():
+        want = {}                                                     # adsb.lol 제한 중: 새로 넣지 않음 (위치도 오래된 것)
     q = load(QUEUE, {})
     done = load(os.path.join(PRIV, "park_done.json"), {})            # 방금 끝낸 기체는 2시간 동안 다시 넣지 않음 (같은 착륙)
     new = [r for r in want if r not in q and time.time() - done.get(r, 0) > 7200]
@@ -163,9 +184,33 @@ def launch(log=print):
 
 
 # ---------- 따라가기 (작업 하나가 대기열 전체를 30초마다) ----------
+STATE = os.path.join(PRIV, "park_state.json")
+
+
+def _ser(S):
+    f = lambda v: v.strftime("%Y-%m-%dT%H:%M:%S") if isinstance(v, dt.datetime) else v
+    return {r: {k: ({kk: f(vv) for kk, vv in v.items()} if isinstance(v, dict) else f(v)) for k, v in s.items()} for r, s in S.items()}
+
+
+def _deser(d):
+    g = lambda v: dt.datetime.strptime(v, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc) if isinstance(v, str) and len(v) == 19 and v[10] == "T" else v
+    return {r: {k: ({kk: g(vv) for kk, vv in v.items()} if isinstance(v, dict) else g(v)) for k, v in s.items()} for r, s in d.items()}
+
+
+def nearest_ap(APX, lat, lon, lim=6):
+    best = None
+    for icao, (ia, la, lo) in APX.items():
+        d = km((lat, lon), (la, lo))
+        if d <= lim and (best is None or d < best[0]):
+            best = (d, icao, ia)
+    return best
+
+
 def follow():
-    S = {}                                                            # 기번 → 진행 상태
+    S = _deser(load(STATE, {}))                                       # 기번 → 진행 상태 (코드가 바뀌어 다시 떴으면 이어서)
+    APX = airports()
     n = 0
+    me = os.path.getmtime(os.path.abspath(__file__))
     lg = open(os.path.join(PRIV, "park.log"), "a", encoding="utf-8")
     try:
         while True:
@@ -175,17 +220,24 @@ def follow():
                 break
             now = dt.datetime.now(dt.timezone.utc)
             acs = {}
+            if adsb_guard.blocked_until():                            # adsb.lol 제한 중: 대기열 비우고 끝 (계속 부르면 제한이 길어짐)
+                lg.write("%s adsb.lol 제한 중 → 따라가기 중단 (대기열 %d대 비움)\n" % (K(now), len(q)))
+                jdump({}, QUEUE); jdump({}, STATE)
+                break
+            l = adsb_guard.left()
+            if l and l[0] <= adsb_guard.reserve():                    # 하루 한도: 10분 수집 몫은 남겨 둠 → 이번 회차는 묻지 않음
+                time.sleep(EVERY); continue
             try:
-                req = urllib.request.Request("https://api.adsb.lol/v2/reg/" + ",".join(sorted(q)), headers={"User-Agent": UA, "Accept": "application/json"})
-                with urllib.request.urlopen(req, timeout=30) as r:
-                    for ac in json.loads(r.read().decode("utf-8") or "{}").get("ac") or []:
-                        if ac.get("lat") is not None:
-                            acs[(ac.get("r") or "").upper()] = ac
+                for ac in adsb_guard.get("/v2/reg/" + ",".join(sorted(q)), "park").get("ac") or []:
+                    if ac.get("lat") is not None:
+                        acs[(ac.get("r") or "").upper()] = ac
+            except adsb_guard.Blocked:
+                continue
             except Exception:
                 pass
             fin = []
             for reg, qi in q.items():
-                s = S.setdefault(reg, {"landed": None, "l30": None, "l60": None, "miss": None, "cs": qi.get("cs") or ""})
+                s = S.setdefault(reg, {"landed": None, "l30": None, "miss": None, "cs": qi.get("cs") or ""})
                 icao = qi["ap"]; ia, la, lo = qi.get("ia") or PARK_APS.get(icao, ("?", 0, 0))[0], qi.get("lat", PARK_APS.get(icao, (0, 0, 0))[1]), qi.get("lon", PARK_APS.get(icao, (0, 0, 0))[2])
                 ac = acs.get(reg)
                 if ac:
@@ -194,35 +246,47 @@ def follow():
                     if fl and not s["cs"]:
                         s["cs"] = fl
                     s["seen"] = [round(km((ac["lat"], ac["lon"]), (la, lo)), 1), ac.get("alt_baro"), ac.get("gs"), K(t)]   # 원인 분석용: 마지막으로 본 거리km·고도·속도·시각
-                    if km((ac["lat"], ac["lon"]), (la, lo)) <= 6 and on_ground(ac):
+                    if on_ground(ac):
+                        na = nearest_ap(APX, ac["lat"], ac["lon"])              # 실제로 내린 공항 (근처 다른 공항 오인 방지: ORD/RFD, TPE/TSA, CTS/HKD)
+                        if na and not s["landed"] and na[1] != icao:
+                            s["ap"], s["ia"] = na[1], na[2]
+                            ensure_stands(na[1], APX[na[1]], lambda m: lg.write(K(now) + " " + m + "\n"))
+                    if on_ground(ac) and nearest_ap(APX, ac["lat"], ac["lon"]):
                         s["landed"] = s["landed"] or t
                         p = {"t": t, "lat": ac["lat"], "lon": ac["lon"], "gs": ac.get("gs") or 0}
                         s["l30"] = p
-                        if n % 2 == 0:
-                            s["l60"] = p                              # 1분 간격이었다면 받았을 위치
                     s["miss"] = None
                 elif s["landed"]:
                     s["miss"] = s["miss"] or now
                 el = (now - s["landed"]).total_seconds() / 60 if s["landed"] else None
                 if s["landed"] and (el >= AFTER_MIN or (s["miss"] and (now - s["miss"]).total_seconds() / 60 >= LOST_MIN)):
                     fin.append(reg)
+                elif not s["landed"] and s.get("seen") and s["seen"][0] <= 15 and isinstance(s["seen"][1], (int, float)) and s["seen"][1] <= 3000 \
+                        and not ac and (now - dt.datetime.strptime(s["seen"][3], "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc)).total_seconds() >= 15 * 60:
+                    fin.append(reg)                                   # 공항 15km 안 3,000ft 아래에서 끊김 → 착륙 추정 · 지상 미수신
                 elif not s["landed"] and time.time() - qi.get("t0", time.time()) >= MAX_MIN * 60:
                     fin.append(reg)
             for reg in fin:
                 s, icao, qi = S.pop(reg, {}), q[reg]["ap"], q[reg]
                 ia = qi.get("ia") or PARK_APS.get(icao, ("?",))[0]
+                if s.get("ap"):
+                    icao, ia = s["ap"], s["ia"]                       # 실제로 내린 공항
                 t0 = dt.datetime.fromtimestamp(qi.get("t0", time.time()), dt.timezone.utc)
                 if s.get("landed") and s.get("l30"):
-                    a, b = s["l30"], s.get("l60") or s["l30"]
-                    st30, m30 = stand(icao, a["lat"], a["lon"])
-                    st60, m60 = stand(icao, b["lat"], b["lon"])
+                    a = s["l30"]
+                    st30, m30, sn = stand(icao, a["lat"], a["lon"])
                     rec = {"c": s["cs"], "r": reg, "ap": ia, "tl": K(s["landed"]), "te": K(a["t"]), "lat": round(a["lat"], 5), "lon": round(a["lon"], 5),
-                           "s": st30, "m": m30, "q": "stop" if a["gs"] < 3 else "move",
-                           "s60": st60, "d60": int(km((a["lat"], a["lon"]), (b["lat"], b["lon"])) * 1000),
-                           "ts": K(t0), "lead": round((s["landed"] - t0).total_seconds() / 60, 1), "why": qi.get("why", "")}   # 분석용: 따라가기 시작 → 착륙 (분, 음수 = 착륙 뒤 시작)
+                           "s": st30, "m": m30, "q": "stop" if a["gs"] < 3 else "move", "sn": sn,   # sn: 같은 번호 자리 수(2 이상일 때만, 아니면 0)
+                           "ts": K(t0), "lead": round((s["landed"] - t0).total_seconds() / 60, 1), "why": qi.get("why", "")}   # 분석용: 따라가기 시작 → 착륙 (분)
                     save_park(rec)
-                    lg.write("%s %s %s %s 시작 %s(%s) 착륙 %s (%+.0f분) 마지막 %s 스탠드 30초 %s(%dm) · 1분 %s · 두 위치 %dm\n" % (
-                        K(dt.datetime.now(dt.timezone.utc)), reg, ia, rec["c"], rec["ts"], rec["why"], rec["tl"], rec["lead"], rec["te"], st30 or "-", m30, st60 or "-", rec["d60"]))
+                    lg.write("%s %s %s %s 시작 %s(%s) 착륙 %s (%+.0f분) 마지막 %s 스탠드 %s(%dm)%s\n" % (
+                        K(dt.datetime.now(dt.timezone.utc)), reg, ia, rec["c"], rec["ts"], rec["why"], rec["tl"], rec["lead"], rec["te"], st30 or "-", m30, " 같은 번호 %d곳" % sn if sn else ""))
+                elif s.get("seen") and s["seen"][0] <= 15 and isinstance(s["seen"][1], (int, float)) and s["seen"][1] <= 3000:
+                    rec = {"c": s["cs"], "r": reg, "ap": ia, "tl": s["seen"][3], "te": s["seen"][3], "s": "", "m": -1, "q": "lost", "sn": 0,
+                           "ts": K(t0), "why": qi.get("why", "")}       # 착륙 추정 · 지상 미수신 (스탠드 모름)
+                    save_park(rec)
+                    lg.write("%s %s %s %s 시작 %s(%s) 착륙 추정 · 지상 미수신 (마지막 %s km %s ft %s)\n" % (
+                        K(dt.datetime.now(dt.timezone.utc)), reg, ia, rec["c"], rec["ts"], rec["why"], s["seen"][0], s["seen"][1], s["seen"][3]))
                 else:
                     lg.write("%s %s %s 시작 %s(%s) 착륙 못 봄 · 마지막으로 본 곳 %s\n" % (K(dt.datetime.now(dt.timezone.utc)), reg, ia, K(t0), qi.get("why", ""), s.get("seen") or "없음"))
                 lg.flush()
@@ -235,13 +299,22 @@ def follow():
                     q2.pop(reg, None)
                 jdump(q2, QUEUE)
             n += 1
+            jdump(_ser(S), STATE)
+            if os.path.getmtime(os.path.abspath(__file__)) != me:     # 코드가 바뀜 → 상태 저장해 두고 새 코드로 다시 뜸
+                exe = sys.executable
+                kw = {"creationflags": 0x00000008 | 0x08000000} if os.name == "nt" else {}
+                subprocess.Popen([exe, os.path.abspath(__file__), "--follow"], cwd=ROOT, close_fds=True, **kw)
+                lg.write("%s 따라가기 코드 바뀜 → 다시 시작 (진행 %d대)\n" % (K(dt.datetime.now(dt.timezone.utc)), len(S)))
+                return
             time.sleep(EVERY)
     finally:
         lg.close()
-        try:
-            os.remove(LOCK)
-        except Exception:
-            pass
+        if not load(QUEUE, {}):
+            for f in (LOCK, STATE):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

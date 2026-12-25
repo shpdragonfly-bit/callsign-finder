@@ -189,13 +189,19 @@ def push(tok):
         if e.code != 404:
             raise
         base = None
-    ents = [{"path": rel, "mode": "100644", "type": "blob", "content": b.decode("utf-8")} for rel, b in changed]
-    if base:                                           # 브랜치에 올라간 충돌 사본 등 PC 에 없는 파일은 지움
+    dels = []
+    if base:
         try:
             have = {t["path"] for t in http(api + "trees/" + base + "?recursive=1", tok=tok, timeout=120).get("tree", []) if t.get("type") == "blob"}
-            ents += [{"path": pth, "mode": "100644", "type": "blob", "sha": None} for pth in sorted(have - set(cur)) if "(conflicted copy" in pth or "(충돌" in pth or pth.startswith("reg/")]
+            # 브랜치에 없는 파일은 바뀌지 않았어도 다시 올림 (예: plan.json 이 브랜치에서 빠졌는데 '이미 올림'으로 기록돼 계속 안 올라가던 문제)
+            names = {rel for rel, _ in changed}
+            for rel in sorted(set(cur) - have - names):
+                changed.append((rel, open(os.path.join(OUT, *rel.split("/")), "rb").read()))
+            # 브랜치에 올라간 충돌 사본 등 PC 에 없는 파일은 지움
+            dels = [{"path": pth, "mode": "100644", "type": "blob", "sha": None} for pth in sorted(have - set(cur)) if "(conflicted copy" in pth or "(충돌" in pth or pth.startswith("reg/")]
         except Exception:
             pass
+    ents = [{"path": rel, "mode": "100644", "type": "blob", "content": b.decode("utf-8")} for rel, b in changed] + dels
     if not ents:
         return 0
     tree = http(api + "trees", {"base_tree": base, "tree": ents} if base else {"tree": ents}, tok=tok, timeout=180)["sha"]
@@ -286,11 +292,19 @@ def main():
         except urllib.error.HTTPError as e:
             log("토큰 확인 실패: HTTP %s (토큰 값 · 저장소 선택 · 만료 확인)" % e.code)
             return 3
+    try:                                                   # CPU 점검 기록 (PC 에만 · private\\cpu_snap.log)
+        import cpu_snap
+        cpu_snap.snap()
+    except Exception as e:
+        log("CPU 점검 기록 실패 %s" % type(e).__name__)
+    t0 = time.time()
     cleanup_conflicts()
     bootstrap()
     refresh_src()
     env = dict(os.environ, FLEET_ICN=os.path.join(SRC, "public_cache.json"), FLEET_DATA=os.path.join(SRC, "data.json"), FLEET_OBS=os.path.join(SRC, "observations.json"), PYTHONIOENCODING="utf-8")
+    tf = time.time()
     r = subprocess.run([sys.executable, os.path.join(ROOT, "updater", "fleet.py"), OUT], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    t1 = time.time()
     last = [l for l in (r.stdout or "").splitlines() if l.strip()][-1:] or [(r.stderr or "").strip()[-200:]]
     try:                                                   # 대한항공 월별 운항 계획 CSV → plan.json (원본은 PC 에만)
         import plan_pc
@@ -309,8 +323,9 @@ def main():
     finally:
         _save(st)
     try:
+        t2 = time.time()
         n = push(tok)
-        log("수집 %s · 올린 파일 %d개" % (last[0], n))
+        log("수집 %s · 올린 파일 %d개 · 소요 준비 %.0fs 수집 %.0fs 계획·기타 %.0fs 올리기 %.0fs" % (last[0], n, tf - t0, t1 - tf, t2 - t1, time.time() - t2))
     except urllib.error.HTTPError as e:
         log("수집 %s · 올리기 실패 HTTP %s" % (last[0], e.code))
         return 1

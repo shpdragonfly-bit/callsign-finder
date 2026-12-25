@@ -24,6 +24,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from update import normalize_callsign  # noqa: E402
+import adsb_guard  # noqa: E402  (429 쉬기 · 호출 수 기록 — PC)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICN = os.environ.get("FLEET_ICN") or os.path.join(ROOT, "data", "public_cache.json")     # PC 실행 때는 main 의 최신본 경로
@@ -127,12 +128,16 @@ def seed_from_icn(st):
 
 def discover(st):
     """새 기체 찾기: 실행마다 기종 1개씩 돌아가며 조회 (11종 한 바퀴 ≈ 3시간). 한 번에 몰아 부르면 adsb.lol 이 429"""
+    if st.get("disc") and NOW - P(st["disc"]) < dt.timedelta(minutes=115):
+        return                                                    # 2시간에 한 번만 (adsb.lol 하루 500번 한도 · 2026-12-25)
     tl = sorted(set(TYPES) | {x.get("ty", "") for x in st["regs"].values()} - {""})
     i = int(st.get("disc_i", 0)) % len(tl)
     t = tl[i]
     st["disc_i"] = i + 1
     try:
-        res = get("https://api.adsb.lol/v2/type/" + t)
+        res = adsb_guard.get("/v2/type/" + t, "disc")
+    except adsb_guard.Blocked:
+        st["disc"] = K(NOW); return
     except Exception as e:
         log("  기종 조회 실패 %s (%s)" % (t, getattr(e, "code", "") or type(e).__name__)); return
     found = 0
@@ -153,12 +158,19 @@ def discover(st):
 def poll(regs):
     lst = sorted(regs)
     out = []
-    for i in range(0, len(lst), 100):
-        part = ",".join(lst[i:i + 100])
+    u = adsb_guard.blocked_until()
+    if u:
+        log("  adsb.lol 제한으로 쉬는 중 (~%s UTC)" % dt.datetime.fromtimestamp(u, dt.timezone.utc).strftime("%H:%M"))
+        return None
+    for i in range(0, len(lst), 450):                            # 한 번에 전체(약 400대) 조회 — 하루 500번 한도라 묶음 수 = 호출 수
+        part = ",".join(lst[i:i + 450])
         for k in range(2):
             try:
-                out += get("https://api.adsb.lol/v2/reg/" + part).get("ac") or []
+                out += adsb_guard.get("/v2/reg/" + part, "poll").get("ac") or []
                 break
+            except adsb_guard.Blocked:
+                log("  adsb.lol 429 → 쉬기 시작")
+                return None
             except Exception as e:
                 log("  adsb.lol 실패 (%s)" % (getattr(e, "code", "") or type(e).__name__))
                 if k:
