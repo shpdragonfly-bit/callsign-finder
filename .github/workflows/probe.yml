@@ -120,7 +120,7 @@ jobs:
           python3 updater/fleet.py /tmp/fl 2>&1 | tee -a probe/fleet/log.txt
           python3 -c "import json,collections;i=json.load(open('/tmp/fl/index.json'));c=collections.Counter(v['ty'] for v in i['regs'].values());print(len(i['regs']),dict(c));s=json.load(open('/tmp/fl/state.json'));print('진행 중',len(s['cur']),[(k,v['cs'],v['p1'][2]) for k,v in list(s['cur'].items())[:10]])" | tee -a probe/fleet/log.txt
       - name: AeroDataBox 해외 공항 게이트 시험 (HAN·ANC → 인천·주요 5곳 약 12 units, 개수만 저장)
-        if: true
+        if: false
         env:
           ADB_KEY: ${{ secrets.ADB_KEY }}
           ADB_HOST: ${{ secrets.ADB_HOST }}
