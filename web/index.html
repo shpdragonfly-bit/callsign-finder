@@ -1016,9 +1016,10 @@ body[data-tab="oz"] #alTabs { display: none; }
 .fp-mode { margin-bottom: 10px; } .fp-mode button { font-size: 14px; padding: 8px 0; }
 .at-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 0 2px 8px; }
 .at-top button { white-space: nowrap; flex: none; font: 600 12px inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+/* ATIS 원문은 길게 눌러 선택·복사 가능 (유의사항은 .fp-panel 그대로 선택 안 됨) */
 .at-l { font: 800 18px var(--mono); color: var(--accent); }
 .at-b { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; color: #fff; background: #2F9E44; } .at-b.mid { background: #E8A300; } .at-b.old { background: #E0322B; }
-.at-tx { margin: 10px 0 0; white-space: pre-wrap; word-break: break-word; font: 500 13.5px/1.5 var(--mono); }
+.at-tx { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; cursor: text; margin: 10px 0 0; white-space: pre-wrap; word-break: break-word; font: 500 13.5px/1.5 var(--mono); }
 .at-src { margin: 8px 0 0; font-size: 11.5px; color: var(--muted); } .at-src a { color: var(--accent); }
 .fp-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .fp-hd h3 { margin: 0; font-size: 17px; }
@@ -3323,7 +3324,8 @@ window.FPREP = (() => {
     let h = `<div class="at-top"><span>비공식 참고 정보 · 운항에는 VHF ATIS · D-ATIS로 확인${old ? ` · ${navigator.onLine ? (atisErr ? "새로 받기 실패" : "") : "오프라인"} ${hmL(new Date(ATIS.t))} 받은 자료` : ""}</span><button type="button" id="atRe">새로고침</button></div>`;
     if (A.dep) h += atisCard(A.dep, "dep");
     if (A.arr) h += atisCard(A.arr, "arr");
-    out.innerHTML = h;
+    if (out._h === h && out.querySelector(".at-tx")) { const re = $("atRe"); if (re) re.textContent = "새로고침"; return; }   // 내용이 같으면 다시 그리지 않음 (원문을 선택하는 중에 선택이 풀리지 않게)
+    out._h = h; out.innerHTML = h;
   }
   function setMode(m) {
     MODE = m; ls.set("csf-fp-mode", m);
@@ -3502,7 +3504,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v91", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v92", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3568,7 +3570,7 @@ window.csfStat = (() => {
   function valid(d) { return d && d.flights && d.airports && d.generated; }
 
   // ---------- 대한항공 월별 운항 계획 (PC 가 정리해 fleet 브랜치에 올림 · 기기에 저장해 오프라인에서도 사용) ----------
-  // PLAN.f[cs].m["YYYY-MM"] = [운항 요일 "1357", 인천 출발 KST "HHMM", [기종…]]  — 인천 출발편(홀수)만
+  // PLAN.f[cs].m["YYYY-MM"] = [운항 요일 "1357", 인천 출발 KST "HHMM", [기종…]]  — 인천 출발편(홀수)만. 4번째 값(있을 때) = 그 달 운항 주 수가 1주뿐
   const PKEY = "csf-plan";
   let PLAN = null;
   try { PLAN = JSON.parse(store.get(PKEY) || "null"); } catch (e) {}
@@ -3579,7 +3581,7 @@ window.csfStat = (() => {
       if (!r.ok) return;
       const t = await r.text(), d = JSON.parse(t);
       if (!d || !d.f) return;
-      const ch = !PLAN || PLAN.at !== d.at || (PLAN.months || []).join() !== (d.months || []).join();
+      const ch = store.get(PKEY) !== t;
       PLAN = d; store.set(PKEY, t);
       if (ch && typeof search === "function") search();
     } catch (e) {}
@@ -3608,6 +3610,7 @@ window.csfStat = (() => {
     return PARK.p.filter((x) => x.tl >= cut && (x.c === cs || (regs && regs.has(x.r))));
   };
   const ymKst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 7);
+  const planTemp = (cs) => { const v = Object.values((PLAN && PLAN.f && PLAN.f[cs] && PLAN.f[cs].m) || {}); return v.length > 0 && v.every((x) => x[3] === 1); };   // 계획에 있는 달마다 한 주만 = 임시편
   const planOf = (cs, ym) => { const e = PLAN && PLAN.f && PLAN.f[cs]; return e && e.m ? e.m[ym] || null : null; };
 
   function loadData() {
@@ -4535,6 +4538,22 @@ window.csfStat = (() => {
     search();
   });
 
+  // 앞으로 7일 스케줄·관측에는 아직 없고 월별 운항 계획에만 있는 편 (신규 취항·임시편)
+  function renderPlan(cs) {
+    const e = PLAN.f[cs], ms = Object.keys(e.m).sort(), M = PLAN.months || [], mo = (m) => `${+m.slice(5)}월`;
+    const dst = airportIndex().i2i[e.d] || e.d, tmp = planTemp(cs), k0 = M.indexOf(ms[0]);
+    const bd = tmp ? ["tmp", `${ms.map(mo).join("·")} 임시편 (한 주만)`] : k0 > 0 ? ["open", `${mo(ms[0])}~ 신규`] : null;
+    let h = `<div class="card"><div class="card-hd"><div class="cs-w"><div class="cs">${esc(cs)}</div></div></div>
+      <div class="route">${apBlock("RKSI", "org")}<div class="arrow">→</div>${apBlock(dst, "dst")}</div>${bd ? `<div class="tyl-b" style="padding:0 16px 10px"><span class="${bd[0]}">${esc(bd[1])}</span></div>` : ""}`;
+    for (const m of ms) {
+      const [wd, hm, ty] = e.m[m];
+      h += `<div class="type"><div class="tcode">${esc(ty[0] || "—")}</div><div><div class="tname">${esc(ty[0] ? tname(ty[0]) || "기종" : "기종 미확인")}</div><div class="tmeta">${mo(m)} 계획${ty.length > 1 ? ` · 편마다 다름: ${ty.map(esc).join("·")}` : ""}</div></div></div>
+        <div class="sch"><div class="apx-hd"><span>${mo(m)} 운항 계획</span><span class="sch-src">인천 출발 기준</span></div>
+        <div class="wd">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<span class="${wd.includes(d) ? "on" : ""}">${WD[d]}</span>`).join("")}<b>${wd.length === 7 ? "매일" : "주 " + wd.length + "회"}</b></div>
+        ${/^\d{4}$/.test(hm) ? `<div class="tyl-tm"><span>ICN 출발 <b>${hm.slice(0, 2)}:${hm.slice(2)}</b></span><small>KST</small></div>` : ""}</div>`;
+    }
+    return h + `<div class="tyl-none">대한항공 월별 운항 계획 기준이며 바뀔 수 있습니다. 출발 7일 전부터 인천공항 스케줄로 표시됩니다.</div></div>`;
+  }
   function renderFlight(cs, f, leg) {
     const al = DB.airlines[cs.slice(0, 3)] || {};
     let h = `<div class="card"><div class="card-hd"><div class="cs-w"><div class="cs">${esc(cs)}</div>${icnId(cs) && f.sch && (f.sch.inst || []).length ? `<button type="button" class="cs-bell${WATCH.on(cs) ? " on" : ""}" data-bell="${esc(cs)}" aria-pressed="${WATCH.on(cs)}" aria-label="이 편 알림">🔔</button>` : ""}</div>${icnNext(cs, f)}</div>`;
@@ -4942,7 +4961,9 @@ window.csfStat = (() => {
       if (planOn && qcs) {
         const M = PLAN.months, P = M.map((m) => planOf(qcs, m)), mo = (m) => `${+m.slice(5)}월`;
         const wdT = (w) => w === "1234567" ? "매일" : [...w].map((c) => WD[+c]).join("");
-        for (let k = 1; k < M.length; k++) {
+        const tp = planTemp(qcs);
+        if (tp) badges.push(["tmp", `${M.filter((m, k) => P[k]).map(mo).join("·")} 임시편 (계획, 한 주만)`]);
+        for (let k = 1; k < M.length && !tp; k++) {
           const a0 = P[k - 1], a1 = P[k];
           if (a0 && !a1) { badges.push(["end", `${mo(M[k - 1])}까지 (계획)`]); break; }
           if (!a0 && a1) badges.push(["open", `${mo(M[k])}~ 신규 (계획)`]);
@@ -4950,7 +4971,7 @@ window.csfStat = (() => {
             // 찾는 기종이 들어오거나 빠질 때만 (혼용 순서·다른 기종만 바뀐 것은 표시 안 함)
             const h0 = a0[2].filter((t) => T.set.has(t)).sort().join("·"), h1 = a1[2].filter((t) => T.set.has(t)).sort().join("·");
             if (h0 !== h1) badges.push(["new", !h0 ? `${mo(M[k])}~ ${h1} 투입 (계획)` : !h1 ? `${mo(M[k])}~ ${h0} 빠짐 → ${a1[2].join("·")} (계획)` : `${mo(M[k])}~ ${h1} (계획, 이전 ${h0})`]);
-            if (a0[0] !== a1[0]) badges.push(["new", `${mo(M[k])}~ ${wdT(a1[0])} (계획, 이전 ${wdT(a0[0])})`]);
+            if (a0[0] !== a1[0] && a0[3] !== 1 && a1[3] !== 1) badges.push(["new", `${mo(M[k])}~ ${wdT(a1[0])} (계획, 이전 ${wdT(a0[0])})`]);
           }
         }
         // 앞으로 7일 인천 스케줄 ↔ 그 달 계획: 계획에 없는 편명·기종·요일
@@ -4963,7 +4984,7 @@ window.csfStat = (() => {
         if (tmp.f.length) badges.push(["tmp", `임시편 ${tmp.f.join(",")} (계획에 없음)`]);
         if (tmp.t.length) badges.push(["tmp", `임시 교체 ${tmp.t.join(", ")}`]);
         if (tmp.w.length) badges.push(["tmp", `추가 운항 ${tmp.w.join(",")}`]);
-        if (!valid && P.some(Boolean)) { const ms = M.filter((m, k) => P[k]); valid = `${mo(ms[0])}~${mo(ms[ms.length - 1])} (계획)`; }
+        if (!valid && P.some(Boolean)) { const ms = M.filter((m, k) => P[k]); valid = `${mo(ms[0])}${ms.length > 1 ? "~" + mo(ms[ms.length - 1]) : ""} (계획)`; }
       } else {
         if (!seas.length && nxt.length && nfrom >= today) { badges.push(["open", `신규 취항 ${md(nfrom)}~`]); valid = `${md(nfrom)}~${md(nxt.map((x) => x.to).sort().pop())}`; }
         if (nextS && seas.length && !nxt.length && to && to < nextS) badges.push(["end", `${md(to)} 종료 · 다음 시즌 운항표에 없음`]);
@@ -4988,7 +5009,7 @@ window.csfStat = (() => {
       if (pms.length && !days.size) { const pm = pms[0][1]; [...pm[0]].forEach((c) => days.add(+c)); if (!dep) dep = pm[1].slice(0, 2) + ":" + pm[1].slice(2); dsrc = `${+pms[0][0].slice(5)}월 계획`; }
       if (pl && pms.length) src[src.indexOf("월 계획")] = `월 계획 ${pms.map(([m]) => +m.slice(5)).join("·")}월`;
       // 지금(앞으로 7일)은 이 기종이 아닌데 계획상 다음 달부터 이 기종 → 언제부터인지 표시
-      if (pms.length && !sch && pms[0][0] > ymKst(Date.now()) && !badges.some((b) => b[1].includes("투입") || b[1].includes("신규")))
+      if (pms.length && !sch && pms[0][0] > ymKst(Date.now()) && !badges.some((b) => b[1].includes("투입") || b[1].includes("신규") || b[1].includes("임시편")))
         badges.push(["new", `${+pms[0][0].slice(5)}월~ ${pms[0][1][2].filter((t) => T.set.has(t)).join("·")} (계획)`]);
       const r0 = rr.length ? ap(rr[0]).iata || rr[0] : "", r1 = rr.length ? ap(rr[rr.length - 1]).iata || rr[rr.length - 1] : "";
       rows.push({ out, label: `${iata}${pad(out)}${ret ? "/" + pad(ret) : ""}`, route: `${r0} ${ret ? "⇄" : "→"} ${r1}`, days, dsrc, other, dep, arr, dom, valid, badges, src, faint,
@@ -5110,7 +5131,9 @@ window.csfStat = (() => {
     if (hit) { $("result").innerHTML = renderFlight(hit, DB.flights[hit], leg || { base: raw.trim() }); remember(hit); H?.seen(hit); }
     else {
       H?.seen(null);
-      if (cands.length) $("result").innerHTML = `<div class="card none"><b>${esc(cands[0])}</b> 에 대한 자료가 없습니다.</div>`;
+      const pc = cands.find((c) => PLAN && PLAN.f && PLAN.f[c]);
+      if (pc) { if (!ofAL(pc)) setAirline(pc.slice(0, 3), true); $("result").innerHTML = renderPlan(pc); }
+      else if (cands.length) $("result").innerHTML = `<div class="card none"><b>${esc(cands[0])}</b> 에 대한 자료가 없습니다.</div>`;
     }
     // 앞자리 일치 후보
     const pre = cands.filter((c) => c !== hit);

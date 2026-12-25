@@ -6,7 +6,7 @@
   · 쓰는 곳: fleet 브랜치 plan.json (fleet_pc.py 가 다른 수집 파일과 함께 올림)
     {"src": "...", "at": "YYYY-MM-DD", "months": ["2027-01", ...],
      "f": {"KAL647": {"d": "SIN", "m": {"2027-01": ["1", "0130", ["B789"]], ...}}}}
-      m[월] = [운항 요일(1=월…7=일), 인천 출발 시각(KST HHMM), 기종(ICAO)]
+      m[월] = [운항 요일(1=월…7=일), 인천 출발 시각(KST HHMM), 기종(ICAO), 1(그 달에 한 주만 운항할 때만)]
   · 지난 달은 뺌. 시각·요일·기종 말고 다른 열(목적지 이름 등)은 올리지 않음
 """
 import csv, datetime as dt, glob, json, os
@@ -65,7 +65,9 @@ def build(src_dir, out_path, log=print):
                     tys.append(t)
             wd = "".join(sorted({WD[ch] for ch in (r.get("운항 요일") or "") if ch in WD}))
             hm = (r.get("출발 시각") or "").replace(":", "").strip()[:4]
-            x = cur.setdefault(m, {}).setdefault(cs, {"d": (r.get("도착 공항") or r.get("목적지") or "").strip()[:3], "w": set(), "t": hm, "ty": []})
+            x = cur.setdefault(m, {}).setdefault(cs, {"d": (r.get("도착 공항") or r.get("목적지") or "").strip()[:3], "w": set(), "t": hm, "ty": [], "n": 0})
+            wk = (r.get("운항 주 수") or "").strip()
+            x["n"] = max(x["n"], int(wk) if wk.isdigit() else 9)          # 9 = 모름
             x["w"] |= set(wd)
             x["ty"] += [t for t in tys if t not in x["ty"]]
         for m, v in cur.items():                      # 이 파일에 있는 달은 통째로 바꿈
@@ -76,7 +78,7 @@ def build(src_dir, out_path, log=print):
     for m in sorted(by_m):
         for cs, x in by_m[m].items():
             e = f.setdefault(cs, {"d": x["d"], "m": {}})
-            e["m"][m] = ["".join(sorted(x["w"])), x["t"], x["ty"]]
+            e["m"][m] = ["".join(sorted(x["w"])), x["t"], x["ty"]] + ([1] if x["n"] == 1 else [])
     at = dt.datetime.fromtimestamp(max(os.path.getmtime(p) for p in files)).strftime("%Y-%m-%d")
     doc = {"src": "대한항공 월별 운항 계획 (인천 출발)", "at": at, "months": sorted(by_m), "f": dict(sorted(f.items()))}
     txt = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
