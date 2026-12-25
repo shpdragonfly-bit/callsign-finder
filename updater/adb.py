@@ -116,6 +116,12 @@ def keep(old, i, new):
     return new or (old[i] if len(old) > i else "")
 
 
+def gate(side):
+    """해외 공항 게이트 번호 (공항에 따라 없음). 이상한 값은 버림"""
+    g = str(side.get("gate") or "").strip().upper()
+    return g if re.match(r"^[A-Z0-9][A-Z0-9 ./-]{0,7}$", g) else ""
+
+
 def take(db, res):
     """응답 → db. 도착편 db['f'][편][인천도착예정UTC], 출발편 db['d'][편][인천출발예정UTC]"""
     got = 0
@@ -130,11 +136,11 @@ def take(db, res):
             continue
         u = lambda o, k: tm((o.get(k) or {}).get("utc") or "")[0] or ""
         old = db["f"].get(fn, {}).get(sta) or []
-        # [출발예정, 출발지시차, 출발지, 받은때, 실제이륙, 변경·실제출발(게이트), 인천착륙, 인천도착(게이트), 도착함]
+        # [출발예정, 출발지시차, 출발지, 받은때, 실제이륙, 변경·실제출발(게이트), 인천착륙, 인천도착(게이트), 도착함, 출발지 게이트 번호]
         db["f"].setdefault(fn, {})[sta] = [std, off or 0, ((dep.get("airport") or {}).get("iata") or "").upper(), STAMP,
                                            keep(old, 4, u(dep, "runwayTime")), keep(old, 5, u(dep, "revisedTime")),
                                            keep(old, 6, u(arr, "runwayTime")), keep(old, 7, u(arr, "revisedTime") if x.get("status") == "Arrived" else ""),
-                                           1 if x.get("status") == "Arrived" else (old[8] if len(old) > 8 else 0)]
+                                           1 if x.get("status") == "Arrived" else (old[8] if len(old) > 8 else 0), keep(old, 9, gate(dep))]
         got += 1
     for x in res.get("departures") or []:
         fn = re.sub(r"\s+", "", x.get("number") or "").upper()
@@ -148,10 +154,10 @@ def take(db, res):
         u = lambda o, k: tm((o.get(k) or {}).get("utc") or "")[0] or ""
         old = db.setdefault("d", {}).get(fn, {}).get(std) or []
         dn = x.get("status") in ("Departed", "EnRoute", "Approaching", "Arrived", "Diverted")
-        # [목적지, 도착예정, 목적지시차, 받은때, 인천이륙, 인천출발(게이트), 목적지착륙, 목적지도착(게이트)]
+        # [목적지, 도착예정, 목적지시차, 받은때, 인천이륙, 인천출발(게이트), 목적지착륙, 목적지도착(게이트), 목적지 게이트 번호]
         db["d"].setdefault(fn, {})[std] = [((arr.get("airport") or {}).get("iata") or "").upper(), sta or "", aoff or 0, STAMP,
                                            keep(old, 4, u(dep, "runwayTime")), keep(old, 5, u(dep, "revisedTime") if dn else ""),
-                                           keep(old, 6, u(arr, "runwayTime")), keep(old, 7, u(arr, "revisedTime") if x.get("status") == "Arrived" else "")]
+                                           keep(old, 6, u(arr, "runwayTime")), keep(old, 7, u(arr, "revisedTime") if x.get("status") == "Arrived" else ""), keep(old, 8, gate(arr))]
         got += 1
     return got
 
@@ -417,9 +423,17 @@ def _export():
             hist.setdefault(cs, []).append(["D", std, "ICN", v[0], 540, v[2], rel(v[4], std), rel(v[6], std), rel(v[5], std), rel(v[7], std), rel(v[1], std), v[3]])
     for cs in hist:
         hist[cs].sort(key=lambda r: r[1], reverse=True)
+    # 해외 공항 게이트 (인천 조회에 함께 온 상대 공항 값): 콜사인 → [[방향, 인천 예정시각UTC, 해외공항, 게이트, 받은때]] — 최근 30시간·앞으로 것만
+    gates, g0 = {}, (NOW - dt.timedelta(hours=30)).strftime("%Y%m%d%H%M")
+    for t, io, ga, pa in (("f", "A", 9, 2), ("d", "D", 8, 0)):
+        for fn, recs in (db.get(t) or {}).items():
+            cs = cs_of(fn)
+            for k, v in (recs.items() if cs else ()):
+                if k >= g0 and len(v) > ga and v[ga] and v[pa]:
+                    gates.setdefault(cs, []).append([io, k, v[pa], v[ga], v[3]])
     oldest = min((v[3] for t in ("f", "d") for recs in (db.get(t) or {}).values() for v in recs.values()), default=STAMP)
-    json.dump({"generated": STAMP, "fetched": oldest, "near": db.get("near", ""), "src": "AeroDataBox", "f": out, "h": hist}, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("dep.json: 콜사인 %d개, %d편 · 지난 기록 %d개 %d편" % (len(out), sum(len(v) for v in out.values()), len(hist), sum(len(v) for v in hist.values())))
+    json.dump({"generated": STAMP, "fetched": oldest, "near": db.get("near", ""), "src": "AeroDataBox", "f": out, "h": hist, "g": gates}, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("dep.json: 콜사인 %d개, %d편 · 지난 기록 %d개 %d편 · 해외 게이트 %d편" % (len(out), sum(len(v) for v in out.values()), len(hist), sum(len(v) for v in hist.values()), sum(len(v) for v in gates.values())))
     return 0
 
 

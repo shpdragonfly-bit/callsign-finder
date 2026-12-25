@@ -3950,6 +3950,15 @@ window.csfStat = (() => {
   }
   // 이용 조건 보관 7일: 편마다 받은 때(6번째)로 확인. 예전 형식(받은 때 없음)은 파일의 가장 오래된 받은 때로
   const depOf = (cs, sta) => { if (!DEP || !DEP.f || !cs) return null; const e = (DEP.f[cs] || {})[sta]; return e && Date.now() - Date.parse(e[5] || DEP.fetched || 0) < 7 * 864e5 ? e : null; };
+  // 해외 공항 게이트: DEP.g[cs] = [[A|D, 인천 예정시각UTC, 해외공항, 게이트, 받은때]]. 같은 방향·같은 공항, 예정시각 3시간 안 (보관 7일)
+  const gateOf = (cs, i) => {
+    const t = utcOf(i[0]); let best = null;
+    for (const g of (DEP && DEP.g && DEP.g[cs]) || []) {
+      if (g[0] !== i[2] || g[2] !== i[3] || !(Date.now() - Date.parse(g[4]) < 7 * 864e5)) continue;
+      const d = Math.abs(utcOf(g[1]) - t); if (d <= 3 * 3600e3 && (!best || d < best.d)) best = { d, g: g[3] };
+    }
+    return best ? best.g : "";
+  };
   function basisOf(sc, i, mode, cs) {
     const t = utcOf(i[0]);
     if (mode === "dep") {
@@ -4073,7 +4082,7 @@ window.csfStat = (() => {
       const e = utcOf(i[1]), sl = e && e > t ? e - t : 0; return a[0].getTime() + sl + 3600e3 >= Date.now(); };
     const up = schRows(sc, id).filter(keep).slice(0, 4);
     const near = nextOf(up), nearI = near && near.i;
-    let usedDep = false;
+    let usedDep = false, usedGate = false;
     for (const i of up) {
       const t = utcOf(i[0]), e = utcOf(i[1]);
       const dm = e ? Math.round((e - t) / 60e3) : 0, moved = Math.abs(dm) >= 5;
@@ -4102,9 +4111,10 @@ window.csfStat = (() => {
           if (Math.abs(dd) >= 5) tk = `<div class="si-tk"><span class="si-tkr">출발 변경</span> <b>${fz(r)}</b> ${esc(i[3])} ${fhl(r, o)} 현지</div>`; }
         if (tk) usedDep = true;
       }
+      const fg = cx ? "" : gateOf(cs, i); if (fg) usedGate = true;
       h += `<div class="si${cx ? " si-cx" : ""}"><div class="si-t">${head}</div>${tk}
         ${tag ? `<div class="si-chg"><span class="si-x">${tag}</span>${moved && !cx ? ` ${fz(e)} ${fkst(e).replace("KST", "kst")}` : ""}</div>` : ""}
-        <div class="si-m">${leg}${i[4] ? ` · <b>${esc(i[4])}</b>` : ""}${i[5] ? ` ${esc(i[5])}` : ""}${i[8] ? ` · ${esc(TERM[i[8]] || i[8])}` : ""}${i[6] ? ` · 게이트 ${esc(i[6])}` : ""}</div>${i === nearI && cs ? rotLine(cs, i) : ""}</div>`;
+        <div class="si-m">${leg}${i[4] ? ` · <b>${esc(i[4])}</b>` : ""}${i[5] ? ` ${esc(i[5])}` : ""}${i[8] ? ` · ${esc(TERM[i[8]] || i[8])}` : ""}${i[6] ? ` · 게이트 ${esc(i[6])}` : ""}${fg ? ` · ${esc(i[3])} 게이트 <b>${esc(fg)}</b>` : ""}</div>${i === nearI && cs ? rotLine(cs, i) : ""}</div>`;
     }
     if (!up.length && (sc.inst || []).length) h += `<div class="si-m muted">앞으로 6일 안에 인천공항 운항 예정이 없습니다.</div>`;
     // 지난 1주 운항 · AeroDataBox 출처는 맨 아래(환율 바로 위)
@@ -4145,7 +4155,8 @@ window.csfStat = (() => {
       h += `<div class="si-ns end">다음 시즌(${+ns.slice(4, 6)}/${+ns.slice(6)}~) 운항표에 없음</div>`;
     }
     h += past;
-    if (usedDep || past) h += `<div class="si-src">출발 공항 출발 예정 · 실제 이륙/착륙 시각: AeroDataBox${/ph-e|ph-rt/.test(past) ? " · ~ 추정: ADS-B(adsb.lol)" : ""}</div>`;
+    if (usedGate && !(usedDep || past)) h += `<div class="si-src">해외 공항 게이트: AeroDataBox (약 6시간마다 확인 · 바뀔 수 있음)</div>`;
+    if (usedDep || past) h += `<div class="si-src">출발 공항 출발 예정 · 실제 이륙/착륙 시각${usedGate ? " · 해외 공항 게이트(약 6시간마다 확인 · 바뀔 수 있음)" : ""}: AeroDataBox${/ph-e|ph-rt/.test(past) ? " · ~ 추정: ADS-B(adsb.lol)" : ""}</div>`;
     return h + `</div>`;
   }
 
