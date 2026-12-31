@@ -254,9 +254,11 @@ body[data-tab="ft"] .cs-only, body[data-tab="pk"] .cs-only, body[data-tab="cm"] 
 .ph-r small { color: var(--muted); font-size: 11px; } .ph-h { color: var(--muted); font-size: 11px; border-top: 0; }
 .ph-same { background: color-mix(in srgb, var(--accent, #3B82F6) 14%, transparent); border-radius: 6px; } .ph-sw { display: block; color: var(--accent, #3B82F6) !important; font-weight: 700; }
 .ph-g { font-size: 9px; font-weight: 700; color: var(--muted); margin-left: 1px; vertical-align: super; }
+.ph-d { font-size: 9px !important; font-weight: 700; color: var(--accent) !important; margin-left: 1px; vertical-align: super; line-height: 0; }
 .ph-ty { margin-left: 3px; font-size: 10.5px !important; } .ph-r > span:first-child, .ph-r > span:nth-child(2), .ph-r > span:nth-child(3) { white-space: nowrap; }
 .ph-e { font-style: normal; color: var(--muted); margin-right: 1px; } .park { padding: 0 16px 10px; font-size: 13px; } .park b { font-weight: 700; } .park-s { font-family: var(--mono); color: var(--accent); font-size: 15px; } .park small { color: var(--muted); margin-left: 4px; font-size: 11px; } .park-m { font-size: 11.5px; color: var(--muted); margin-top: 2px; } .legs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 6px; } .legs button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); } .legs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; } .leg-note { font-size: 11.5px; color: var(--muted); padding: 0 16px 12px; line-height: 1.45; } .via small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 400; } .ph-rt { display: block; font-size: 10.5px; color: var(--muted); } .ph-r > .ph-rt { grid-column: 1 / -1; line-height: 1.35; } .ph-rt small { font-size: 10px; } .ph-st { color: var(--accent); font-weight: 700; }
 .ph-x { font-size: 11px; color: var(--muted); padding-bottom: 2px; }
+@media (max-width: 380px) { .ph-r { font-size: 11.3px; gap: 2px; letter-spacing: -.2px; } .ph-ty { font-size: 9.5px !important; margin-left: 2px; } }
 .ph-s { font-size: 12.5px; margin-top: 6px; line-height: 1.6; }
 .si-src { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .si { padding: 6px 0; border-top: 1px dashed var(--line); }
@@ -3504,7 +3506,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v93", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v94", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -3987,6 +3989,25 @@ window.csfStat = (() => {
   // ---------- 지난 1주 운항 (AeroDataBox 실제 이륙·착륙, 보관 7일) ----------
   // DEP.h[cs] = [[A|D, 출발예정UTC, 출발지, 도착지, 출발지시차, 도착지시차, 이륙, 착륙, 게이트출발, 게이트도착, 도착예정 (분, 출발예정 기준), 받은때]]
   // 보관: 행마다 받은 때부터 7일(이용 조건). 지난주 같은 요일 편은 이번 주 같은 편 출발 무렵까지 남음 → 같은 요일 표시
+  // ADS-B 구간 r[14] 정리: 같은 공항이거나 60km 안의 이웃 공항(SIN-BTH, ICN-GMP, KIX-UKB) 사이 '구간'은 신호가 끊겨 생긴 가짜 → 합침. 남은 게 보통 한 구간이면 null
+  const nearAp = (a, b) => {
+    if (a === b) return true;
+    const ix = airportIndex().i2i, p = ap(ix[a] || a), q = ap(ix[b] || b); if (p.lat == null || q.lat == null) return false;
+    const R = Math.PI / 180, h = Math.sin((q.lat - p.lat) * R / 2) ** 2 + Math.cos(p.lat * R) * Math.cos(q.lat * R) * Math.sin((q.lon - p.lon) * R / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(h)) < 60;
+  };
+  const chainOf = (r) => {
+    if (!Array.isArray(r[14]) || !r[14].length) return null;
+    const o = [];
+    for (const l of r[14]) {
+      const e = o[o.length - 1];
+      if (e && nearAp(l[1], e[1])) { e[1] = l[1]; if (e[3] == null) e[3] = l[3]; continue; }   // 같은 곳에 또 도착 = 같은 구간을 두 번 본 것
+      if (nearAp(l[0], l[1])) continue;
+      if (o.length > 1 && nearAp(l[0], o[0][0])) break;                                         // 다음 날 운항이 이어 붙은 것
+      o.push(l.slice());
+    }
+    return !o.length || (o.length === 1 && nearAp(o[0][1], r[3])) ? null : o;
+  };
   let phOpen = false;
   document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("ph")) phOpen = e.target.open; }, true);
   function pastWeek(cs, mode, wdN) {
@@ -3996,8 +4017,21 @@ window.csfStat = (() => {
     const hm = (m) => `${Math.floor(m / 60)}:${p2(m % 60)}`, sg = (m) => (m > 0 ? "+" : m < 0 ? "−" : "±") + Math.abs(m);
     const avg = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
     const ft = [], dl = [], to = [], ti = [];
-    let body = "";
+    let body = "", dOff = false;
+    // 예정 출발 자료가 빠져 실제 시각이 예정 칸에 들어온 줄(이륙·게이트 출발이 모두 0분)은 같은 출발지 다른 날의 예정 시각으로 (2시간 안, 3편 이상 같을 때)
+    const fixSd = (r) => {
+      if (r[0] === "X" || r[6] !== 0 || r[8] !== 0) return r;
+      const c = {}; rows.forEach((q) => { if (q !== r && q[0] === r[0] && q[2] === r[2] && !(q[6] === 0 && q[8] === 0)) { const k = q[1].slice(8); c[k] = (c[k] || 0) + 1; } });
+      const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; if (!top || top[1] < 3) return r;
+      const d = ((+r[1].slice(8, 10) * 60 + +r[1].slice(10)) - (+top[0].slice(0, 2) * 60 + +top[0].slice(2)) + 2160) % 1440 - 720;
+      if (!d || Math.abs(d) > 120) return r;
+      const o = r.slice(); o[1] = new Date(utcOf(r[1]).getTime() - d * 60e3).toISOString().replace(/\D/g, "").slice(0, 12);
+      [6, 7, 8, 9, 10].forEach((k) => { if (o[k] != null) o[k] += d; });
+      if (Array.isArray(o[14])) o[14] = o[14].map((l) => [l[0], l[1], l[2] == null ? null : l[2] + d, l[3] == null ? null : l[3] + d]);
+      return o;
+    };
     for (let r of rows) {
+      r = fixSd(r);
       const sd = utcOf(r[1]), at = (m) => m == null ? null : new Date(sd.getTime() + m * 60e3);
       // 이륙(활주로) 시각이 없고 실제 게이트 출발(ATD)만 있으면 그것을 이륙 칸에 G 표시로 (중국 등 이륙 자료가 없는 공항)
       const gOnly = r[6] == null && r[8] != null && r[0] !== "X";
@@ -4016,11 +4050,16 @@ window.csfStat = (() => {
       const same = wdN && (mode === "arr" ? wdl(ld || at(r[10]) || sd, r[5]) : wdl(sd, r[4])) === wdN;
       const sq = (b, v) => b ? `<i class="ph-e">~</i>${v}` : v;
       const sa = r[10] != null ? at(r[10]) : null, hz = (d) => fz(d).replace("Z", "");
+      // 줄 날짜(현지)와 Z 시각의 날짜가 다르면 ⁻¹ / ⁺¹
+      const rd = mode === "arr" ? loc(ld || at(r[10]) || sd, r[5]) : loc(sd, r[4]);
+      const dd1 = (d) => d ? Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(rd.getUTCFullYear(), rd.getUTCMonth(), rd.getUTCDate())) / 864e5) : 0;
+      const sup = (n) => { if (!n) return ""; dOff = true; return `<small class="ph-d">${n > 0 ? "+" : "−"}${Math.abs(n)}</small>`; };
+      const two = (a, b) => { const x1 = a && dd1(a), y1 = b && dd1(b); return !a ? ["", sup(y1 || 0)] : !b || x1 === y1 ? ["", sup(x1)] : [sup(x1), sup(y1)]; };   // 두 시각의 날짜가 같으면 뒤에 한 번만
       const adt = tk ? (gOnly ? `${fz(tk)}<small class="ph-g">G</small>` : sq(et, fz(tk))) : "—";
       const aat = ld ? sq(el, fz(ld)) : air ? `<small>비행 중</small>` : "—";
       // 여러 구간을 한 편명으로 도는 운항(화물 등): r[14] = [[출발, 도착, 이륙분, 착륙분]…] (r[1] 기준 분, 못 본 칸 null) → 한 줄 + 구간 경로
       // r[15] = [인천 예정 도착분, 게이트 도착분] (인천공항 자료, X 줄)
-      const ch = Array.isArray(r[14]) ? r[14] : null, sx = Array.isArray(r[15]) ? r[15] : null;
+      const ch = chainOf(r), sx = Array.isArray(r[15]) ? r[15] : null;
       let rt = x ? `${esc(r[2])}→${esc(r[3])}` : "";
       if (ch && (ch.length > 1 || ch[ch.length - 1][1] !== r[3])) {
         const pk = PARK && PARK.p ? PARK.p.filter((x) => x.c === cs) : [];
@@ -4031,10 +4070,12 @@ window.csfStat = (() => {
       const st0 = r[6] != null ? r[6] : r[8];
       const tot = ch && ch.length > 1 && r[7] != null && st0 != null && r[7] > st0 ? r[7] - st0 : null;   // 여러 구간: 첫 이륙(없으면 게이트 출발)~마지막 착륙
       const sat = sa ? hz(sa) + "/" : sx && sx[0] != null ? hz(at(sx[0])) + "/" : "";
-      body += `<div class="ph-r${same ? " ph-same" : ""}${rt ? " ph-x" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}</span><span>${x ? "" : hz(sd) + "/"}${adt}</span><span>${sat}${aat}</span><span>${f != null ? sq(et || el, hm(f)) : tot != null ? sq(true, hm(tot)) : "—"}</span>${rt ? `<small class="ph-rt">${rt}</small>` : ""}</div>`;
+      const s1 = two(x ? null : sd, tk), sa2 = sa || (sx && sx[0] != null ? at(sx[0]) : null), s2 = two(sa2, ld);
+      body += `<div class="ph-r${same ? " ph-same" : ""}${rt ? " ph-x" : ""}"><span>${dd}${r[13] ? `<small class="ph-ty">${esc(r[13])}</small>` : ""}</span><span>${x ? "" : hz(sd) + s1[0] + "/"}${adt}${s1[1]}</span><span>${sat && s2[0] ? sat.replace("/", s2[0] + "/") : sat}${aat}${s2[1]}</span><span>${f != null ? sq(et || el, hm(f)) : tot != null ? sq(true, hm(tot)) : "—"}</span>${rt ? `<small class="ph-rt">${rt}</small>` : ""}</div>`;
     }
 
     let sum = [];
+    if (dOff) sum.push(`<small class="muted">−1 / +1 = 왼쪽 날짜의 전날 / 다음 날 (UTC)</small>`);
     if (dl.length) sum.push(`SDT/ADT 평균 <b>${avg(dl)}분</b>`);
     if (rows.some((r) => r[6] == null && r[8] != null && r[0] !== "X")) sum.push(`<small class="muted">G 이륙 시각이 없어 게이트 출발(ATD)</small>`);
     if (rows.some((r) => (r[12] || "").match(/[tl]/))) sum.push(`<small class="muted">~ ADS-B 추정(±10분) · 평균에서 제외</small>`);
@@ -4602,9 +4643,11 @@ window.csfStat = (() => {
         h += `<div class="park"><b>${esc(x.ap)} 주기 위치${x.s ? ` <span class="park-s">${esc(x.s)}</span>` : " 미확인"}</b><small>(추정${dep ? " · 이 구간 출발 위치" : ""})</small>
           <div class="park-m">${md} ${z(x.tl)} ${x.q === "lost" ? "마지막 신호(접근 중)" : `착륙 · ${z(x.te)} 마지막 신호`}${x.r ? " · " + esc(x.r) : ""}${x.s && x.m > 25 ? ` · 스탠드까지 ${x.m}m` : ""}${x.sn > 1 ? ` · 같은 번호 ${x.sn}곳` : ""}${x.q === "move" ? " · 마지막 신호 때 이동 중" : ""}${x.q === "lost" ? " · 착륙 추정(지상 신호 없음)" : ""} · ADS-B · 스탠드 © OpenStreetMap</div></div>`;
       }
-      const lastCh = DEP && DEP.h && (DEP.h[cs] || []).find((x) => Array.isArray(x[14]) && x[14].length > 1);   // ADS-B 로 본 가장 최근 여러 구간 운항
+      // ADS-B 로 본 여러 구간 운항: 바로 전 편이 그랬거나 자주(절반 이상) 그런 편, 화물편만. 하루만 들른 편(회항·급유 등)은 다음 편이 뜨면 여기서 빠지고 '지난 1주 운항'에만 남음
+      const hs = (DEP && DEP.h && DEP.h[cs]) || [], mc = hs.filter((x) => { const c = chainOf(x); return c && c.length > 1; });
+      const lastCh = mc.length && (mc[0] === hs[0] || (mc.length > 1 && mc.length * 2 >= hs.length) || (f.sch && f.sch.cargo)) ? mc[0] : null;
       if (lastCh) {
-        const c = lastCh[14], pts = [c[0][0], ...c.map((l) => l[1])], d0 = utcOf(lastCh[1]);
+        const c = chainOf(lastCh), pts = [c[0][0], ...c.map((l) => l[1])], d0 = utcOf(lastCh[1]);
         h += `<div class="via">최근 실제<small>(ADS-B ${fdl(d0, lastCh[4])})</small>: ${pts.map((x) => `<b>${esc(x)}</b>`).join(" → ")}${c[c.length - 1][1] !== lastCh[3] ? ` → … <b>${esc(lastCh[3])}</b>` : ""}</div>`;
       }
     } else {
