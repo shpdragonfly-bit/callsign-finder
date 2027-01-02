@@ -1041,6 +1041,22 @@ body[data-tab="oz"] #alTabs { display: none; }
 .fp-ap { padding: 14px 16px; }
 .fp-ap h3 { margin: 0; font-size: 17px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .fp-ap h3 small { font-size: 12px; color: var(--muted); font-weight: 600; }
+/* 내 메모 (유의사항보다 앞) */
+.mm { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent, #3B82F6) 9%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #3B82F6) 35%, transparent); }
+.mm-hd { display: flex; align-items: center; gap: 8px; } .mm-hd b { font-size: 14px; flex: 1; } .mm-hd small { color: var(--muted); font-weight: 600; }
+.mm-add, .mm-more { border: 1px solid var(--line); background: var(--panel); color: var(--accent); border-radius: 99px; padding: 7px 13px; font: 700 13px inherit; font-family: inherit; cursor: pointer; }
+.mm-more { margin-top: 8px; color: var(--muted); }
+.mm-it { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0 0; margin-top: 8px; border-top: 1px dashed var(--line); }
+.mm-t { flex: 1; min-width: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.mm-t small { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+.mm-ed { border: 0; background: none; color: var(--muted); font-size: 17px; padding: 6px 8px; cursor: pointer; }
+#mmSheet textarea { width: 100%; box-sizing: border-box; min-height: 130px; margin-top: 12px; padding: 12px; font: 16px/1.5 inherit; font-family: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; resize: vertical; }
+#mmSheet .mm-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+#mmSheet input[type=date] { font: 16px inherit; font-family: inherit; padding: 8px 10px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+#mmSheet input[type=checkbox] { width: 20px; height: 20px; vertical-align: -4px; }
+#mmSheet .mm-act { display: flex; gap: 8px; margin-top: 14px; } #mmSheet .mm-act .b { flex: 1; padding: 13px 6px; font-size: 16px; font-weight: 700; }
+#mmSheet .mm-nt { margin: 12px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+#mmSheet .mm-x { border: 0; background: none; color: var(--accent); font: 600 13px inherit; font-family: inherit; text-decoration: underline; padding: 8px 0 0; cursor: pointer; }
 .fp-grp { margin-top: 12px; }
 .fp-grp > b { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--panel-2); color: var(--muted); }
 .fp-grp.p1 > b { background: #FDE2E1; color: #B42318; }
@@ -1750,7 +1766,7 @@ i.gm { font-style: normal; display: inline-block; min-width: 1em; padding: 0 2px
 
     <div class="card gm rs-sy" id="rsSy">
       <div class="gm-hd">
-        <div><h2>내 기기 동기화 <span class="pa-beta">시험판</span></h2><p>같은 <b>내 아이디</b>를 쓰는 휴대폰·태블릿끼리 근무표/로그북을 동기화.</p></div>
+        <div><h2>내 기기 동기화 <span class="pa-beta">시험판</span></h2><p>같은 <b>내 아이디</b>를 쓰는 휴대폰·태블릿끼리 근무표/로그북/운항준비 메모를 동기화.</p></div>
         <span class="gm-st" id="rsSySt">꺼짐</span>
       </div>
       <details class="gm-ac">
@@ -2789,12 +2805,13 @@ window.ROSTER = (() => {
     }
     // 로그북도 같은 사본에 함께 (편마다 고친 때로 합침). 서버 시각 = 근무표·로그북 중 늦은 쪽, 사본 안 u = 근무표 고친 때
     const LBk = () => window.LOGBOOK;
-    const stamp = () => [R.updated || "", LBk() ? LBk().u() : ""].sort().pop() || new Date().toISOString();
-    const hasAny = () => R.events.length > 0 || !!(LBk() && LBk().has());
+    const MMo = () => window.FPMEMO;                                  // 운항준비 내 메모도 같은 사본에 (항목마다 나중에 고친 쪽)
+    const stamp = () => [R.updated || "", LBk() ? LBk().u() : "", MMo() ? MMo().u() : ""].sort().pop() || new Date().toISOString();
+    const hasAny = () => R.events.length > 0 || !!(LBk() && LBk().has()) || !!(MMo() && MMo().has());
     function absorb(o, ts) {                            // 받은 사본 반영: 근무표는 더 새로우면 그 기간만 바꿈, 로그북은 합침. 이쪽에만 있는 로그북이 있으면 true
       if ((o.u || ts || "") > (R.updated || "")) { R.events = sortEv([...R.events.filter((e) => e.d < o.f || e.d > o.t), ...(o.e || [])]); R.updated = o.u || ts; save(true); }
       grpSync.merge(o.g); if (o.p) PROF.put(o.p, true);
-      const ex = LBk() ? LBk().merge(o.lb).extra : false;
+      const ex = [LBk() ? LBk().merge(o.lb).extra : false, MMo() ? MMo().merge(o.fm).extra : false].some(Boolean);
       if (!$("rcSheet").hidden) paintMonth();
       return ex;
     }
@@ -2808,6 +2825,7 @@ window.ROSTER = (() => {
       const ev = R.events.filter((e) => (e.d2 || e.ed || e.d) >= f && e.d <= t).map((e) => { const o = Object.assign({}, e); delete o.on; return o; });
       const body = { v: 1, f, t, u: R.updated || ts, e: ev, g: grpSync.list(), p: PROF.get() };
       if (LBk() && LBk().has()) body.lb = LBk().dump();
+      if (MMo() && MMo().has()) body.fm = MMo().dump();
       await call({ a: "put", ts, blob: await seal(body) });
       ls.set(STS, ts);
     }
@@ -2836,6 +2854,7 @@ window.ROSTER = (() => {
       if (again) { again = false; run(push); }
     }
     syncSoon = () => { if (!isOn()) return; clearTimeout(timer); timer = setTimeout(() => run(push), 1500); };
+    document.addEventListener("csf-memo", () => syncSoon());
     document.addEventListener("csf-lb", () => syncSoon());          // 로그북을 고치면 같이 보냄
     syncPull = () => { if (isOn() && Date.now() - last > 180000) run(() => pull(false)); };
     $("rsSyOn").addEventListener("click", () => {
@@ -3134,6 +3153,85 @@ window.FPREP = (() => {
   const SKIP = ["RKSI", "RKSS"];                       // FLT 요약 PDF 에서는 인천·김포 생략 (분량)
   const CO = { AAR: "아시아나항공", KAL: "대한항공" };   // 패키지 편명 → 자료의 회사
   const LIMIT = 10;
+  // ---------- 내 메모: 공항 + 이륙/착륙별로 여러 개. 기기에만 저장(csf-memo), '내 기기 동기화'를 켜면 로그북처럼 함께 암호화돼 맞춰짐 ----------
+  // { u, f: { id: { a: ICAO, r: "dep"|"arr", d: "YYYY-MM-DD", t: 글, p: 1(고정), u: 고친 때, del: 1 } } }
+  const MEMO = (() => {
+    const K = "csf-memo", MAXT = 1000;
+    let M = { u: "", f: {} }; try { const o = JSON.parse(ls.get(K) || "null"); if (o && o.f) M = o; } catch (e) {}
+    const now = () => new Date().toISOString();
+    const write = () => { try { localStorage.setItem(K, JSON.stringify(M)); return true; } catch (e) { return false; } };
+    const list = (a, role) => Object.entries(M.f).filter(([, x]) => !x.del && x.a === a && x.r === role).map(([id, x]) => Object.assign({ id }, x))
+      .sort((x, y) => (y.p || 0) - (x.p || 0) || (y.d || "").localeCompare(x.d || "") || (y.u || "").localeCompare(x.u || ""));
+    function put(id, x) {
+      const old = M.f[id], ou = M.u; M.f[id] = Object.assign({}, x, { u: now() }); M.u = M.f[id].u;
+      if (!write()) { if (old) M.f[id] = old; else delete M.f[id]; M.u = ou; return false; }      // 저장 공간이 없으면 되돌리고 알림
+      try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+      document.dispatchEvent(new Event("csf-memo")); return true;
+    }
+    const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    function merge(o) {                                 // 다른 기기 것과 합침 (항목마다 나중에 고친 쪽). extra: 이쪽에만 있거나 더 새로운 것이 있음
+      let got = 0, extra = false; const of = (o && o.f) || {};
+      for (const [id, x] of Object.entries(of)) { const m = M.f[id]; if (x && typeof x === "object" && (!m || (x.u || "") > (m.u || ""))) { M.f[id] = x; got++; } }
+      for (const [id, x] of Object.entries(M.f)) { const t = of[id]; if (!t || (x.u || "") > (t.u || "")) extra = true; }
+      if (got) { M.u = [M.u || "", (o && o.u) || ""].sort().pop(); write(); document.dispatchEvent(new Event("csf-memo-in")); }
+      return { got, extra };
+    }
+    function dump() { const cut = new Date(Date.now() - 365 * 864e5).toISOString(); for (const [id, x] of Object.entries(M.f)) if (x.del && (x.u || "") < cut) delete M.f[id]; return M; }
+    const count = () => Object.values(M.f).filter((x) => !x.del).length;
+    function text() {
+      const g = {}; for (const x of Object.values(M.f)) if (!x.del) (g[x.a + "|" + x.r] = g[x.a + "|" + x.r] || []).push(x);
+      return "FLT Assist 내 메모\n\n" + Object.keys(g).sort().map((k) => { const [a, r] = k.split("|"); return `[${apName(a)} ${r === "dep" ? "이륙" : "착륙"}]\n` + list(a, r).map((x) => `- ${x.d}${x.p ? " (고정)" : ""} ${x.t}`).join("\n"); }).join("\n\n") + "\n";
+    }
+    return { list, put, get: (id) => M.f[id], newId, merge, dump, has: () => Object.keys(M.f).length > 0, u: () => M.u || "", count, text, MAXT };
+  })();
+  window.FPMEMO = MEMO;
+  const DBA = () => (window.CALLSIGN_DATA || {}).airports || {};
+  const apName = (icao) => { const a = DBA()[icao]; return a && a[0] ? `${icao}/${a[0]}` : icao; };
+  // 유의사항 자료가 없는 공항도 메모는 남길 수 있게: 앱 공항표의 ICAO·IATA, 표에 없으면 ICAO 4자리 그대로
+  const memoAp = (v) => { const u = String(v || "").trim().toUpperCase(), A = DBA(); if (A[u]) return { icao: u, iata: A[u][0] }; if (/^[A-Z]{3}$/.test(u)) { const k = Object.keys(A).find((x) => A[x][0] === u); return k ? { icao: k, iata: u } : null; } return /^[A-Z]{4}$/.test(u) ? { icao: u } : null; };
+  const mmOpen = new Set();
+  function memoIn(icao, role) {
+    const L = MEMO.list(icao, role), k = icao + "|" + role, all = mmOpen.has(k), S = all ? L : L.slice(0, Math.max(3, L.filter((x) => x.p).length));
+    const md = (d) => { const [y, m, q] = String(d || "").split("-"); return y ? `${+y === new Date().getFullYear() ? "" : y + "/"}${+m}/${+q}` : ""; };
+    return `<div class="mm-hd"><b>📝 내 메모${L.length ? ` <small>${L.length}</small>` : ""}</b><button type="button" class="mm-add" data-mmadd="${esc(k)}">+ 추가</button></div>` +
+      S.map((x) => `<div class="mm-it"><div class="mm-t"><small>${x.p ? "📌 " : ""}${esc(md(x.d))}</small>${esc(x.t)}</div><button type="button" class="mm-ed" data-mmed="${esc(x.id)}" aria-label="메모 고치기">✎</button></div>`).join("") +
+      (L.length > S.length ? `<button type="button" class="mm-more" data-mmmore="${esc(k)}">이전 메모 ${L.length - S.length}개 더 보기</button>` : all && L.length > 3 ? `<button type="button" class="mm-more" data-mmmore="${esc(k)}">접기</button>` : "");
+  }
+  const memoBox = (icao, role) => `<div class="mm" data-mm="${esc(icao + "|" + role)}">${memoIn(icao, role)}</div>`;
+  const memoPaint = () => document.querySelectorAll("[data-mm]").forEach((e) => { const [a, r] = e.dataset.mm.split("|"); e.innerHTML = memoIn(a, r); });
+  document.addEventListener("csf-memo", memoPaint); document.addEventListener("csf-memo-in", memoPaint);
+  // 적는 창: 화면 전체 위에 (유의사항이 늦게 도착해 다시 그려져도 쓰던 글이 안 지워지게)
+  function memoEdit(k, id) {
+    const old = id ? MEMO.get(id) : null, [a, role] = old ? [old.a, old.r] : k.split("|");
+    let bg = $("mmSheet"); if (!bg) { bg = document.createElement("div"); bg.id = "mmSheet"; bg.className = "sheet-bg"; document.body.appendChild(bg); }
+    const t = new Date(), today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    let on = false; try { on = !!ls.get("csf-sync-on"); } catch (e) {}
+    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="내 메모"><h2>${esc(apName(a))} ${role === "dep" ? "이륙" : "착륙"} 메모</h2>
+      <textarea id="mmT" maxlength="${MEMO.MAXT}" placeholder="예: 34L 착륙 후 A 유도로 대기가 김"></textarea>
+      <div class="mm-row"><label>날짜 <input type="date" id="mmD"></label><label><input type="checkbox" id="mmP"> 📌 맨 위에 고정</label></div>
+      <div class="mm-act">${old ? `<button type="button" class="b" data-mmx="del">지우기</button>` : ""}<button type="button" class="b" data-mmx="close">취소</button><button type="button" class="b primary" data-mmx="save">저장</button></div>
+      <p class="mm-nt" id="mmMsg" role="status"></p>
+      <p class="mm-nt">${on ? "내 기기 동기화가 켜져 있어 같은 아이디의 다른 기기에도 암호화되어 맞춰집니다." : "이 기기에만 저장됩니다. 앱을 지우거나 기기를 바꾸면 없어질 수 있으니, 다른 기기에서도 보려면 개발중 → 근무표의 '내 기기 동기화'를 켜 주세요."} 승객 · 동료 이름이나 회사 기밀은 적지 마세요.</p>
+      ${MEMO.count() ? `<button type="button" class="mm-x" data-mmx="exp">메모 ${MEMO.count()}개 전체 내보내기 (글 파일)</button>` : ""}</div>`;
+    const T = $("mmT"), close = () => { bg.hidden = true; bg.innerHTML = ""; }, msg = (m) => { $("mmMsg").textContent = m; $("mmMsg").style.color = "var(--warn, #B42318)"; };
+    T.value = old ? old.t : ""; $("mmD").value = old ? old.d : today; $("mmP").checked = !!(old && old.p);
+    const dirty = () => T.value.trim() !== (old ? old.t : "");
+    let sure = 0, sureX = 0;
+    bg.onclick = async (e) => {
+      const b = e.target.closest("[data-mmx]"), x = b ? b.dataset.mmx : e.target === bg && !dirty() ? "close" : ""; if (!x) return;
+      if (x === "close") { if (dirty() && T.value.trim() && !sureX) { sureX = 1; return msg("저장하지 않은 글이 있습니다. 버리려면 취소를 한 번 더 누르세요."); } return close(); }
+      if (x === "del") { if (!sure) { sure = 1; b.textContent = "정말 지우기"; return msg("한 번 더 누르면 지워집니다."); } return MEMO.put(id, { a, r: role, d: old.d, t: "", del: 1 }) ? close() : msg("지우지 못했습니다. 기기 저장 공간을 확인해 주세요."); }
+      if (x === "save") {
+        const v = T.value.trim(); if (!v) return msg("내용을 적어 주세요.");
+        const o = { a, r: role, d: $("mmD").value || today, t: v }; if ($("mmP").checked) o.p = 1;
+        return MEMO.put(id || MEMO.newId(), o) ? close() : msg("저장하지 못했습니다. 기기 저장 공간을 확인해 주세요. 글은 그대로 있습니다.");
+      }
+      const txt = MEMO.text(), f = new File([txt], "FLT_Assist_Memo.txt", { type: "text/plain" });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (er) { if (er && er.name === "AbortError") return; } }
+      const u = URL.createObjectURL(f), l = document.createElement("a"); l.href = u; l.download = f.name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    };
+    bg.hidden = false; if (!old) T.focus();
+  }
   const LK = "csf-fp-list", LAST = "csf-fp-last", RK = "csf-fp-recent";
   const dev = (() => { let d = ls.get("csf-fp-dev"); if (!d || !/^[\w-]{16,64}$/.test(d)) { const a = new Uint8Array(18); crypto.getRandomValues(a); d = btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); ls.set("csf-fp-dev", d); } return d; })();
   const J = (k, def) => { try { return JSON.parse(ls.get(k) || "null") || def; } catch (e) { return def; } };
@@ -3337,13 +3435,15 @@ window.FPREP = (() => {
     else { fillList(); showLeft(); }
   }
 
-  let seq = 0;
+  let seq = 0, painted = "";
+  const pkey = () => MODE + "|" + $("fpDep").value.trim().toUpperCase() + "|" + $("fpArr").value.trim().toUpperCase();
   async function paint() {
-    const my = ++seq, out = $("fpOut"), A = {};
+    painted = pkey();
+    const my = ++seq, out = $("fpOut"), A = {}, N = {};              // N: 유의사항 자료는 없지만 메모는 남길 수 있는 공항
     if (MODE === "atis") return paintAtis(my);
     for (const [k, inp, hint] of [["dep", "fpDep", "fpDepH"], ["arr", "fpArr", "fpArrH"]]) {
       const v = $(inp).value.trim().toUpperCase(), a = resolve(v), H = $(hint), bad = v.length >= 3 && !a;
-      A[k] = a; $(inp).classList.toggle("bad", bad);
+      A[k] = a; N[k] = bad ? memoAp(v) : null; $(inp).classList.toggle("bad", bad);
       H.className = "fp-hint" + (bad ? " no" : ""); H.textContent = a ? label(a) : bad ? "자료 없음" : "";
       // 방금 서버에 올라온 공항일 수 있음: 목록이 1분보다 오래됐으면 새로 받아 다시 확인
       if (bad && v.length >= 3 && (!LIST || Date.now() - LIST.t > 60e3) && navigator.onLine) {
@@ -3354,13 +3454,17 @@ window.FPREP = (() => {
       }
     }
     ls.set("csf-fp-dep", A.dep ? A.dep.icao : ""); ls.set("csf-fp-arr", A.arr ? A.arr.icao : "");
+    const TT = { dep: "이륙 시 유의사항", arr: "착륙 시 유의사항" };
+    const only = (k, t) => `<div class="card fp-ap"><h3>${esc(apName(N[k].icao))} ${TT[k]}</h3>${memoBox(N[k].icao, k)}<p class="fp-empty" style="padding:10px 0 0">${t}</p></div>`;
+    if (!A.dep && !A.arr && (N.dep || N.arr)) { out.innerHTML = ["dep", "arr"].filter((k) => N[k]).map((k) => only(k, "유의사항 자료 없음")).join(""); return; }
     if (!A.dep && !A.arr) { out.innerHTML = `<div class="card fp-empty">공항 코드를 입력하세요. ICAO 4자리(RJTT) 또는 IATA 3자리(HND)</div>`; return; }
     if (A.dep && A.arr) { const key = `${A.dep.icao}|${A.arr.icao}`; ls.set(RK, JSON.stringify([key, ...recent().filter((r) => r !== key)].slice(0, 6))); paintRecent(); }
-    out.innerHTML = `<div class="card fp-empty">받는 중…</div>`;
-    const slow = setTimeout(() => { if (my === seq && /받는 중/.test(out.textContent)) out.innerHTML = `<div class="card fp-empty">받는 중… 서버가 잠에서 깨는 중이라 처음 조회는 30초쯤 걸릴 수 있습니다.</div>`; }, 6000);
+    // 메모는 기기에 있으므로 유의사항을 받는 동안에도 바로 보임
+    out.innerHTML = ["dep", "arr"].map((k) => A[k] ? `<div class="card fp-ap"><h3>${esc(label(A[k]))} ${TT[k]}</h3>${memoBox(A[k].icao, k)}<p class="fp-empty fp-wait" style="padding:10px 0 0">받는 중…</p></div>` : N[k] ? only(k, "유의사항 자료 없음") : "").join("");
+    const slow = setTimeout(() => { if (my === seq) out.querySelectorAll(".fp-wait").forEach((e) => { e.textContent = "받는 중… 서버가 잠에서 깨는 중이라 처음 조회는 30초쯤 걸릴 수 있습니다."; }); }, 6000);
     const last = J(LAST, {}), html = [];
     for (const [role, a, ttl] of [["dep", A.dep, "이륙 시 유의사항"], ["arr", A.arr, "착륙 시 유의사항"]]) {
-      if (!a) continue;
+      if (!a) { if (N[role]) html.push(only(role, "유의사항 자료 없음")); continue; }
       const had = last[role] && last[role].icao === a.icao ? last[role] : null;
       let d = null, note = "";
       if (had && Date.now() - Date.parse(had.got) < 3600e3) d = had;          // 1시간 안에 받은 것은 그대로 (서버 호출 줄이기)
@@ -3368,10 +3472,10 @@ window.FPREP = (() => {
         const r = await fetchOne(a.icao, role, a.company || "");
         if (my !== seq) return;
         if (r.ok) { d = r; last[role] = r; ls.set(LAST, JSON.stringify(last)); if (r.left != null) ls.set(LEFT, JSON.stringify({ d: kday(), n: r.left })); }
-        else if (r.err === "none") { html.push(`<div class="card fp-empty">${esc(a.icao)} ${ttl} · 자료 없음</div>`); continue; }
-        else { note = errMsg(r.err, had && had.got); d = had; if (!d) { html.push(`<div class="card fp-empty fp-err">${esc(label(a))} ${ttl}<br>${esc(note)}</div>`); continue; } }
+        else if (r.err === "none") { html.push(`<div class="card fp-ap"><h3>${esc(label(a))} ${ttl}</h3>${memoBox(a.icao, role)}<p class="fp-empty" style="padding:10px 0 0">유의사항 자료 없음</p></div>`); continue; }
+        else { note = errMsg(r.err, had && had.got); d = had; if (!d) { html.push(`<div class="card fp-ap"><h3>${esc(label(a))} ${ttl}</h3>${memoBox(a.icao, role)}<p class="fp-empty fp-err" style="padding:10px 0 0">${esc(note)}</p></div>`); continue; } }
       }
-      html.push(`<div class="card fp-ap"><h3>${esc(label(d))} ${ttl}<small>${esc(verTxt(d))}</small></h3>` +
+      html.push(`<div class="card fp-ap"><h3>${esc(label(d))} ${ttl}<small>${esc(verTxt(d))}</small></h3>` + memoBox(a.icao, role) +
         (note ? `<p class="fp-warn">${esc(note)}</p>` : "") + itemsHtml(sortIt(forType(d.items, ""))) +
         (arr(d.changes).length ? `<details class="fp-chg"><summary>이전 버전과 달라진 점 ${arr(d.changes).length}건</summary><ul>${arr(d.changes).map((c) => `<li><b>${esc(c.type || "")}</b> ${esc(c.text)}</li>`).join("")}</ul></details>` : "") + `</div>`);
     }
@@ -3386,17 +3490,23 @@ window.FPREP = (() => {
     $("fpDep").value = String(ls.get("csf-fp-dep") || "").split("|")[0]; $("fpArr").value = String(ls.get("csf-fp-arr") || "").split("|")[0];
     let tm = null;
     const go = () => { clearTimeout(tm); paint(); };
-    const on = (e) => { e.target.value = ko2en(e.target.value).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); clearTimeout(tm); const n = e.target.value.length, a = resolve(e.target.value); if (n === 0 || n === 4 || a) tm = setTimeout(paint, n === 3 ? 700 : 80); };
+    const on = (e) => { e.target.value = ko2en(e.target.value).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); clearTimeout(tm); const n = e.target.value.length, a = resolve(e.target.value) || (MODE === "note" && n === 3 && memoAp(e.target.value)); if (n === 0 || n === 4 || a) tm = setTimeout(paint, n === 3 ? 700 : 80); };
     for (const id of ["fpDep", "fpArr"]) {
       $(id).addEventListener("input", on);
       $(id).addEventListener("compositionend", on);
-      $(id).addEventListener("change", go);
+      // 입력칸을 벗어날 때: 이미 그린 공항과 같으면 다시 그리지 않음 (바로 누른 메모 버튼이 사라져 안 눌리는 것 방지)
+      $(id).addEventListener("change", () => { if (painted !== pkey()) go(); });
       $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { go(); e.target.blur(); } });
       $(id).addEventListener("focus", (e) => e.target.select());
     }
     $("fpSwap").addEventListener("click", () => { const a = $("fpDep").value, b = $("fpArr").value; $("fpDep").value = b; $("fpArr").value = a; go(); });
     $("fpRecent").addEventListener("click", (e) => { const b = e.target.closest("[data-r]"); if (!b) return; const [x, y] = b.dataset.r.split("|"); $("fpDep").value = x; $("fpArr").value = y; go(); });
     paintRecent(); showLeft();
+    $("fpOut").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-mmadd],[data-mmed],[data-mmmore]"); if (!b) return;
+      if (b.dataset.mmadd) memoEdit(b.dataset.mmadd); else if (b.dataset.mmed) memoEdit("", b.dataset.mmed);
+      else { const k = b.dataset.mmmore; mmOpen.has(k) ? mmOpen.delete(k) : mmOpen.add(k); memoPaint(); }
+    });
     $("fpOut").addEventListener("click", (e) => { if (e.target.id === "atRe") { e.target.textContent = "받는 중…"; loadAtis(true).then(() => paint()); } });
     // 비행준비 화면을 처음 열 때만 서버에 묻기 (앱을 켤 때마다 묻지 않음). ATIS 는 유의사항 서버를 깨우지 않음
     let started = false, listed = false;
@@ -3506,7 +3616,7 @@ window.FPREP = (() => {
 window.csfStat = (() => {
   const URL = "https://script.google.com/macros/s/AKfycbxpGH2YmVEU-CAiY-NTD7F1z94H63G3m3gJC5EssXrtgWjDwKipnEVTb-Ivz0oPQiNI/exec";
   const APP_VER = "1.00";                  // 화면에 보이는 버전 (사용자용). 아래 VER 은 내부 배포 번호(캐시·통계용, sw.js CACHE 와 같게)
-  const VER = "v94", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
+  const VER = "v95", QK = "csf-stq", DK = "csf-dev", MAXQ = 300;
   window.csfVer = VER;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
